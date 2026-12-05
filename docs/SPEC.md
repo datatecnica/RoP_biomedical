@@ -115,9 +115,9 @@ This is the **join column** that lets one RoP row serve many cohort projects. A 
 | Column | Type | Required | Description |
 |--------|------|----------|-------------|
 | `search_text` | text | yes | Pre-concatenated input that produced the embedding |
-| `embedding` | vector(384) | no | Sentence-transformer embedding over `search_text`; dimension matches model in use |
+| `embedding` | vector(768) | no | Embedding over `search_text`; dimension matches the model in use (768 for the reference model) |
 
-The reference embedding model is `cambridgeltl/SapBERT-from-PubMedBERT-fulltext` (384-dim after pooling). Implementations may use other models but must record the model identifier in the bundle manifest.
+The reference embedding model is `cambridgeltl/SapBERT-from-PubMedBERT-fulltext`: mean pooling over token embeddings, 512-token truncation, L2 normalization, giving 768-dimensional float32 vectors (the encoder's hidden size; no projection). Implementations may use other models but must record the model identifier in the bundle manifest.
 
 ## 3. Source Authorities and Vocabularies
 
@@ -278,7 +278,7 @@ rop_v<VERSION>/
     "CDISC": "SDTM-3.4"
   },
   "embedding_model": "cambridgeltl/SapBERT-from-PubMedBERT-fulltext",
-  "embedding_dim": 384,
+  "embedding_dim": 768,
   "anchor_tier_versions": {
     "01_time": "1.0",
     "02_sex": "1.0",

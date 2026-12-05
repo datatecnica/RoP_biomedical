@@ -27,7 +27,7 @@ from rop.schema import RoPElement, compose_search_text
 
 # Recommended models, in order of preference for biomedical use
 DEFAULT_MODEL = "cambridgeltl/SapBERT-from-PubMedBERT-fulltext"
-DEFAULT_DIM = 768  # SapBERT pooled output is 768-dim; project to 384 if needed
+DEFAULT_DIM = 768  # SapBERT hidden size; released bundles store 768-dim vectors unprojected
 DEFAULT_BATCH_SIZE = 64
 
 
