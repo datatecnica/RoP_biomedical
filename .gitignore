@@ -72,3 +72,6 @@ TODO.local.md
 
 # Embedding venv
 .venv_embed/
+
+# Figure 3 / source profile intermediates (per-element tables) — regenerate with the scripts
+output/**/*.parquet

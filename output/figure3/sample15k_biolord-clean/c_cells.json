@@ -1,0 +1,25 @@
+{
+  "step": "c_cells",
+  "created_utc": "2026-12-10T21:22:39+00:00",
+  "settings": {
+    "cmd": "cells",
+    "data_dir": "/work/data/biolord-clean",
+    "out": "/work/results/sample15k_biolord-clean",
+    "seed": 20261210,
+    "func": null
+  },
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "faiss": "1.16.1",
+    "umap": "0.6.0",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "matplotlib": "3.11.2",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.0"
+  },
+  "nlist": 4096,
+  "ids_seen": 1329508,
+  "empty_cells": 0
+}

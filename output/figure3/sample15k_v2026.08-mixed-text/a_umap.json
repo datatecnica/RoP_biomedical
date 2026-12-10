@@ -1,0 +1,40 @@
+{
+  "step": "a_umap",
+  "created_utc": "2026-12-10T19:21:31+00:00",
+  "settings": {
+    "cmd": "umap",
+    "data_dir": "/private/tmp/claude-501/s/761268859799/scratchpad/hf_v2026.08",
+    "out": "output/figure3",
+    "seed": 20261210,
+    "cap": 15000,
+    "n_neighbors": 15,
+    "min_dist": 0.1,
+    "func": null
+  },
+  "versions": {
+    "python": "3.13.9",
+    "numpy": "2.4.6",
+    "faiss": "1.16.1",
+    "umap": "0.5.12",
+    "duckdb": "2.0.1",
+    "pyarrow": "24.0.0",
+    "matplotlib": "3.10.8",
+    "torch": "2.13.0",
+    "transformers": "5.14.1"
+  },
+  "rows": 96253,
+  "rows_per_authority": {
+    "AMP (SysBio FAIRplex)": 535,
+    "BIDS": 991,
+    "CDISC": 15000,
+    "DICOM": 4668,
+    "DUO": 35,
+    "DataTecnica-boutique": 2910,
+    "HPO": 15000,
+    "Mondo": 15000,
+    "NINDS-CDE": 12114,
+    "OMOP": 15000,
+    "PhenX": 15000
+  },
+  "seconds": 133.22246718406677
+}
