@@ -1,0 +1,550 @@
+{
+  "step": "check",
+  "created_utc": "2026-12-10T19:17:24+00:00",
+  "settings": {
+    "cmd": "check",
+    "data_dir": "/private/tmp/claude-501/s/761268859799/scratchpad/hf_v2026.08",
+    "out": "output/figure3",
+    "seed": 20261210,
+    "per_authority": 3,
+    "device": "mps",
+    "min_cosine": 0.99,
+    "skip_sha": false,
+    "func": null
+  },
+  "versions": {
+    "python": "3.13.9",
+    "numpy": "2.4.6",
+    "faiss": "1.16.1",
+    "umap": "0.5.12",
+    "duckdb": "2.0.1",
+    "pyarrow": "24.0.0",
+    "matplotlib": "3.10.8",
+    "torch": "2.13.0",
+    "transformers": "5.14.1"
+  },
+  "files": {
+    "elements.parquet": {
+      "bytes": 158505975,
+      "sha256": "819c7f266198f33a7531f0a644d2fc725ef0928318c8092a39c3c98d18009e58",
+      "matches_manifest": true
+    },
+    "embeddings.npy": {
+      "bytes": 4084248704,
+      "sha256": "254bebd76a91133153a4b3767dd4ab9ec9d56d5679907c2b10491105408aff51",
+      "matches_manifest": true
+    },
+    "embeddings.faiss": {
+      "bytes": 4107500459,
+      "sha256": "fae242e9551ac3bbaf9f1be4d4259c42ddcd3541bd1e8f903d50493b744b5968",
+      "matches_manifest": true
+    }
+  },
+  "counts": {
+    "parquet_rows": 1329508,
+    "npy_rows": 1329508,
+    "npy_dim": 768,
+    "faiss_ntotal": 1329508
+  },
+  "norms": {
+    "min": 0.9999998807907104,
+    "max": 1.0000001192092896
+  },
+  "reencode": {
+    "rows": 35,
+    "min_best_cosine": 0.9999998807907104,
+    "median_best_cosine": 1.0,
+    "recipe_by_authority": {
+      "OMOP": {
+        "description_source_collection": 4
+      },
+      "Mondo": {
+        "description_source_collection": 3
+      },
+      "DUO": {
+        "description_source_collection": 3
+      },
+      "NINDS-CDE": {
+        "description_source_collection": 3
+      },
+      "BIDS": {
+        "description_source_collection": 3
+      },
+      "DICOM": {
+        "description_source_collection": 3
+      },
+      "PhenX": {
+        "description_source_collection": 3
+      },
+      "HPO": {
+        "description_source_collection": 3
+      },
+      "CDISC": {
+        "description_source_collection": 3
+      },
+      "Boutique": {
+        "description_only": 3
+      },
+      "AMP": {
+        "description_only": 4
+      }
+    },
+    "detail": [
+      {
+        "row_idx": 0,
+        "authority": "OMOP",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8993629217147827,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "1": 0.20010825991630554
+        }
+      },
+      {
+        "row_idx": 11315,
+        "authority": "OMOP",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8549035787582397,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.6479676961898804,
+          "1": 0.575421929359436
+        }
+      },
+      {
+        "row_idx": 24823,
+        "authority": "Mondo",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8329253196716309,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5259161591529846,
+          "1": 0.5703953504562378
+        }
+      },
+      {
+        "row_idx": 30252,
+        "authority": "DUO",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8986998200416565,
+          "description_source_collection": 1.0000001192092896
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5081201791763306,
+          "1": 0.44472676515579224
+        }
+      },
+      {
+        "row_idx": 54629,
+        "authority": "NINDS-CDE",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.7551113367080688,
+          "description_source_collection": 0.9999999403953552
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5610219836235046,
+          "1": 0.45059671998023987
+        }
+      },
+      {
+        "row_idx": 173293,
+        "authority": "BIDS",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8082402348518372,
+          "description_source_collection": 0.9999998807907104
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.6403145790100098,
+          "1": 0.8264726996421814
+        }
+      },
+      {
+        "row_idx": 225807,
+        "authority": "OMOP",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.5549436211585999,
+          "description_source_collection": 1.0000001192092896
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5150467157363892,
+          "1": 0.42659422755241394
+        }
+      },
+      {
+        "row_idx": 278840,
+        "authority": "OMOP",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.43050670623779297,
+          "description_source_collection": 0.9999998807907104
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.37868180871009827,
+          "1": 0.5749740600585938
+        }
+      },
+      {
+        "row_idx": 290721,
+        "authority": "BIDS",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.9408106803894043,
+          "description_source_collection": 0.9999998807907104
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.7254953980445862,
+          "1": 0.2934679388999939
+        }
+      },
+      {
+        "row_idx": 319313,
+        "authority": "Mondo",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.9346507787704468,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.445853054523468,
+          "1": 0.3935033679008484
+        }
+      },
+      {
+        "row_idx": 399138,
+        "authority": "DICOM",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.6571438908576965,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.7783311009407043,
+          "1": 0.798827052116394
+        }
+      },
+      {
+        "row_idx": 451950,
+        "authority": "PhenX",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8170371651649475,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5753302574157715,
+          "1": 0.8039910197257996
+        }
+      },
+      {
+        "row_idx": 541758,
+        "authority": "HPO",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8892326951026917,
+          "description_source_collection": 1.0000001192092896
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5225797891616821,
+          "1": 0.3952370882034302
+        }
+      },
+      {
+        "row_idx": 544092,
+        "authority": "CDISC",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.876471996307373,
+          "description_source_collection": 1.0000001192092896
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.4793040156364441,
+          "1": 0.5837690234184265
+        }
+      },
+      {
+        "row_idx": 544130,
+        "authority": "CDISC",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.9447664022445679,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.3418410122394562,
+          "1": 0.4312295615673065
+        }
+      },
+      {
+        "row_idx": 611533,
+        "authority": "CDISC",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8868657946586609,
+          "description_source_collection": 0.9999998807907104
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.6000193953514099,
+          "1": 0.4339141249656677
+        }
+      },
+      {
+        "row_idx": 616529,
+        "authority": "NINDS-CDE",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.7953307032585144,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5341289043426514,
+          "1": 0.4780714511871338
+        }
+      },
+      {
+        "row_idx": 708709,
+        "authority": "HPO",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.9520637392997742,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.4674198627471924,
+          "1": 0.40157586336135864
+        }
+      },
+      {
+        "row_idx": 723368,
+        "authority": "Mondo",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.9932934045791626,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5074836015701294,
+          "1": 0.38989803194999695
+        }
+      },
+      {
+        "row_idx": 794384,
+        "authority": "PhenX",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.5951284170150757,
+          "description_source_collection": 0.9999998807907104
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5339412093162537,
+          "1": 0.5339292883872986
+        }
+      },
+      {
+        "row_idx": 798346,
+        "authority": "DUO",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8258734941482544,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.3838356137275696,
+          "1": 0.2869519889354706
+        }
+      },
+      {
+        "row_idx": 840149,
+        "authority": "DICOM",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.7491016983985901,
+          "description_source_collection": 1.0000001192092896
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.7550575733184814,
+          "1": 0.7656056880950928
+        }
+      },
+      {
+        "row_idx": 840159,
+        "authority": "DICOM",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.83051598072052,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5874373912811279,
+          "1": 0.7250851392745972
+        }
+      },
+      {
+        "row_idx": 965380,
+        "authority": "HPO",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.9490114450454712,
+          "description_source_collection": 0.9999999403953552
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.40958112478256226,
+          "1": 0.5270138382911682
+        }
+      },
+      {
+        "row_idx": 990739,
+        "authority": "PhenX",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.8169699907302856,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.49099963903427124,
+          "1": 0.846035361289978
+        }
+      },
+      {
+        "row_idx": 1060612,
+        "authority": "DUO",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.5676220655441284,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.22955377399921417,
+          "1": 0.5545874834060669
+        }
+      },
+      {
+        "row_idx": 1206172,
+        "authority": "BIDS",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.7546552419662476,
+          "description_source_collection": 1.0
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5632381439208984,
+          "1": 0.7280962467193604
+        }
+      },
+      {
+        "row_idx": 1269217,
+        "authority": "NINDS-CDE",
+        "best_recipe": "description_source_collection",
+        "cosine": {
+          "description_only": 0.9518517255783081,
+          "description_source_collection": 1.0000001192092896
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.7167981863021851,
+          "1": 0.6375373601913452
+        }
+      },
+      {
+        "row_idx": 1327325,
+        "authority": "DataTecnica-boutique",
+        "best_recipe": "description_only",
+        "cosine": {
+          "description_only": 1.0000001192092896,
+          "description_source_collection": 0.6810603737831116
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5674424171447754,
+          "1": 0.7741501331329346
+        }
+      },
+      {
+        "row_idx": 1328009,
+        "authority": "DataTecnica-boutique",
+        "best_recipe": "description_only",
+        "cosine": {
+          "description_only": 1.0,
+          "description_source_collection": 0.6481936573982239
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5075961351394653,
+          "1": 0.5715219378471375
+        }
+      },
+      {
+        "row_idx": 1328210,
+        "authority": "DataTecnica-boutique",
+        "best_recipe": "description_only",
+        "cosine": {
+          "description_only": 0.9999998807907104,
+          "description_source_collection": 0.8301461935043335
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.2714577913284302,
+          "1": 0.6581618785858154
+        }
+      },
+      {
+        "row_idx": 1329073,
+        "authority": "AMP (SysBio FAIRplex)",
+        "best_recipe": "description_only",
+        "cosine": {
+          "description_only": 1.0,
+          "description_source_collection": 0.6600518226623535
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.5122031569480896,
+          "1": 0.6816331148147583
+        }
+      },
+      {
+        "row_idx": 1329094,
+        "authority": "AMP (SysBio FAIRplex)",
+        "best_recipe": "description_only",
+        "cosine": {
+          "description_only": 1.0,
+          "description_source_collection": 0.9333360195159912
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.4147416949272156,
+          "1": 0.40066102147102356
+        }
+      },
+      {
+        "row_idx": 1329162,
+        "authority": "AMP (SysBio FAIRplex)",
+        "best_recipe": "description_only",
+        "cosine": {
+          "description_only": 0.9999999403953552,
+          "description_source_collection": 0.8535477519035339
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.8206534385681152,
+          "1": 0.9183213710784912
+        }
+      },
+      {
+        "row_idx": 1329507,
+        "authority": "AMP (SysBio FAIRplex)",
+        "best_recipe": "description_only",
+        "cosine": {
+          "description_only": 1.0,
+          "description_source_collection": 0.8731610774993896
+        },
+        "cosine_row_minus1_plus1": {
+          "-1": 0.46778109669685364
+        }
+      }
+    ]
+  },
+  "self_retrieval_at_1_nprobe10": 1.0,
+  "ok": true
+}

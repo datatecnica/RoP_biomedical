@@ -1,0 +1,40 @@
+{
+  "step": "a_umap",
+  "created_utc": "2026-12-10T21:37:33+00:00",
+  "settings": {
+    "cmd": "umap",
+    "data_dir": "/work/data/biolord-released",
+    "out": "/work/results/sample15k_biolord-released",
+    "seed": 20261210,
+    "cap": 15000,
+    "n_neighbors": 15,
+    "min_dist": 0.1,
+    "func": null
+  },
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "faiss": "1.16.1",
+    "umap": "0.6.0",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "matplotlib": "3.11.2",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.0"
+  },
+  "rows": 96253,
+  "rows_per_authority": {
+    "AMP (SysBio FAIRplex)": 535,
+    "BIDS": 991,
+    "CDISC": 15000,
+    "DICOM": 4668,
+    "DUO": 35,
+    "DataTecnica-boutique": 2910,
+    "HPO": 15000,
+    "Mondo": 15000,
+    "NINDS-CDE": 12114,
+    "OMOP": 15000,
+    "PhenX": 15000
+  },
+  "seconds": 73.83883857727051
+}

@@ -1,0 +1,33 @@
+{
+  "step": "d_recall",
+  "created_utc": "2026-12-10T21:04:39+00:00",
+  "settings": {
+    "cmd": "recall",
+    "data_dir": "/work/data/sapbert-clean",
+    "out": "/work/results/sample15k_sapbert-clean",
+    "seed": 20261210,
+    "k": 64,
+    "nprobe": [
+      10,
+      64
+    ],
+    "func": null
+  },
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "faiss": "1.16.1",
+    "umap": "0.6.0",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "matplotlib": "3.11.2",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.0"
+  },
+  "queries": 440,
+  "concepts": 150,
+  "queries_by_authority": {
+    "AMP (SysBio FAIRplex)": 290,
+    "OMOP": 150
+  }
+}

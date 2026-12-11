@@ -72,3 +72,12 @@ TODO.local.md
 
 # Embedding venv
 .venv_embed/
+
+# Figure 3 / source profile intermediates (per-element tables) — regenerate with the scripts
+output/**/*.parquet
+
+# Topic figure: keep only the comparison outputs at the top of each partitioning method
+output/topics/keywords/*
+!output/topics/keywords/*.csv
+!output/topics/keywords/*.png
+!output/topics/keywords/*.pdf

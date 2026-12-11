@@ -1,0 +1,93 @@
+{
+  "step": "reembed",
+  "created_utc": "2026-12-10T21:36:13+00:00",
+  "settings": {
+    "cmd": "reembed",
+    "elements": "/work/release/elements.parquet",
+    "out": "/work/data/biolord-released",
+    "model": "biolord",
+    "template": "released",
+    "device": "cuda",
+    "batch": 512,
+    "limit": null,
+    "log_every": 50000,
+    "index_device": "cuda",
+    "reuse_embeddings": true,
+    "seed": 1234,
+    "func": null
+  },
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "faiss": "1.16.1",
+    "umap": "0.6.0",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "matplotlib": "3.11.2",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.0"
+  },
+  "model": "FremyCompany/BioLORD-2023",
+  "rows": 1329508,
+  "encode_seconds": 685.2,
+  "index": "IVF4096,Flat inner product",
+  "index_cells_trained_on": "cuda",
+  "index_seconds": 93.2,
+  "examples": {
+    "AMP (SysBio FAIRplex)": [
+      "MMSE - What Is The County (MMS102B)",
+      "3.05a MDS-UPDRS - Right Hand Movements (UPD2305A)",
+      "MOCA: 10. Attention - Backward Digit Span"
+    ],
+    "BIDS": [
+      "A bad status (for example the status of a recording channel). BIDS BIDS:objects:bad",
+      "Images were sampled to the FreeSurfer surface reconstructed from the subject's T1w image,\nand registered to an fsaverage template.\nFor new datasets, the recommended alternative is fsaverage. BIDS BIDS:objects:fsaverage5",
+      "Values of reconstruction parameters (for example, `[21, 3]`). BIDS BIDS:objects:ReconMethodParameterValues"
+    ],
+    "CDISC": [
+      "Any viral organism that can be assigned to the Influenza A species subtype H5N1. CDISC C123490",
+      "The portion of the mitral valve annulus that attaches to the anterior mitral valve leaflet. CDISC C127668",
+      "The arteries arising from the right posterior descending artery that supply the interventricular septum. CDISC C102348"
+    ],
+    "DICOM": [
+      "Code Value DICOM (0008,0100)",
+      "High-Dose Technique Type DICOM (300A,00C7)",
+      "ATD Assessment Sequence DICOM (4010,1038)"
+    ],
+    "DUO": [
+      "Data use modifiers indicate additional conditions for use. DUO DUO:0000017",
+      "This data use modifier indicates use for purposes of population, origin, or ancestry research is prohibited. DUO DUO:00000044",
+      "This data use modifier indicates that use is limited to use within an approved project. DUO DUO:0000027"
+    ],
+    "DataTecnica-boutique": [
+      "Right Elbow Flexion (2)",
+      "Right Elbow Flexion Comment",
+      "FTLD-TDP subtype"
+    ],
+    "HPO": [
+      "Incoordination of movement caused by a deficit in the sensory nervous system. Sensory ataxia can be distinguished from cerebellar ataxia by asking the patient to close his or her eyes. Persons with cerebellar ataxia show only a minimal worsening of symptoms, whereas persons with sensory ataxia show a marked worsening of symptoms. HPO HP:0010871",
+      "It is a rare, slowly growing tumor of the cerebellum, a gangliocytoma sometimes considered to be a hamartoma, characterized by diffuse hypertrophy of the granular layer of the cerebellum. HPO HP:0500009",
+      "An elevation above the normal concentration of prealbumin in the blood circulation. HPO HP:0033451"
+    ],
+    "Mondo": [
+      "Autism spectrum disorder due to AUTS2 deficiency is a rare genetic syndromic intellectual disability characterized by global developmental delay and borderline to severe intellectual disability, autism spectrum disorder with obsessive behavior, stereotypies, hyperactivity but frequently friendly and affable personality, feeding difficulties, short stature, muscular hypotonia, microcephaly, characteristic dysmorphic features (hypertelorism, high arched eyebrows, ptosis, deep and/or broad nasal bridge, broad/prominent nasal tip, short and/or upturned philtrum, narrow mouth, and micrognathia), and skeletal anomalies (kyphosis and/or scoliosis, arthrogryposis, slender habitus and extremities). Other clinical features may include hernias, congenital heart defects, cryptorchidism and seizures. Mondo MONDO:0014361",
+      "hereditary myelopathy, dog Mondo MONDO:7770485",
+      "epidermodysplasia verruciformis, susceptibility to, 1 Mondo MONDO:0100045"
+    ],
+    "NINDS-CDE": [
+      "Dose, with unit of measurement, of water used to flush the participant/subject's feeding tube, if applicable NINDS-CDE C12221",
+      "The free-text field related to other type of connective tissue disease NINDS-CDE C52702",
+      "Indicator whether respondent has often gotten bored over the past week, as part of the Geriatric Depression Scale (short form) (GDSSF) NINDS-CDE C09337"
+    ],
+    "OMOP": [
+      "chlophedianol hydrochloride 8 MG/ML / chlorpheniramine maleate 1.25 MG/ML / phenylephrine hydrochloride 2.5 MG/ML Oral Suspension OMOP 1248750",
+      "RHOA transcript: Deletion in position 137 to 141 measurement OMOP OMOP5436528",
+      "{1 (acetaminophen 250 MG / dextromethorphan hydrobromide 10 MG / pseudoephedrine hydrochloride 30 MG Oral Capsule) / 1 (acetaminophen 33.3 MG/ML / dextromethorphan hydrobromide 1 MG/ML / doxylamine succinate 0.417 MG/ML / pseudoephedrine hydrochloride... OMOP 1236420"
+    ],
+    "PhenX": [
+      "in the past 12 months, have you given your antiretroviral medicines to a sex partner who was HIV-negative because you thought it might keep them from getting HIV? PhenX PX560201_HIV_Given_Antiretroviral_To_Partner",
+      "What is your weight?  Units PhenX PX201501_Weight_Units",
+      "In your entire life, did you EVER go to an Employee Assistance Program (EAP)? PhenX PX550702_Unmet_Need_Alcohol_Drug_Treatment_Employee_Assistance_Program_Ever"
+    ]
+  }
+}
