@@ -81,3 +81,6 @@ output/topics/keywords/*
 !output/topics/keywords/*.csv
 !output/topics/keywords/*.png
 !output/topics/keywords/*.pdf
+output/topics/anchors/*clean
+output/topics/anchors/*released
+output/topics/anchors/*mixed-text
