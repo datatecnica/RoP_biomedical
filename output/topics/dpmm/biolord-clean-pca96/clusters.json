@@ -1,0 +1,38 @@
+{
+  "method": "dpmm",
+  "run": "biolord-clean",
+  "sample": 96253,
+  "clusters": 106,
+  "clusters_100plus": 53,
+  "noise_share": 0.0,
+  "median_cluster_size": 106.0,
+  "single_source_clusters": 77,
+  "elements_in_single_source_clusters": 0.17336602495506634,
+  "median_sources_per_cluster": 1.0,
+  "ami_with_source": 0.2967501195333818,
+  "ami_with_keyword_topics": 0.32984593946466045,
+  "ari_same_setting_other_seeds": [
+    0.712,
+    0.635
+  ],
+  "ari_other_settings": [
+    1.0,
+    0.712,
+    0.635,
+    1.0,
+    0.712,
+    0.635
+  ],
+  "settings": {
+    "cmd": "cluster",
+    "method": "dpmm",
+    "data_dir": "/work/data/biolord-clean",
+    "umap": "/work/results/sample15k_biolord-clean/a_umap.parquet",
+    "out": "/work/topics/dpmm_d96/biolord-clean",
+    "seeds": "3",
+    "jobs": "3",
+    "pca_dims": "96",
+    "max_components": "300",
+    "max_iter": "300"
+  }
+}

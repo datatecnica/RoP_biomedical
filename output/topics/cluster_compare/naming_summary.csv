@@ -1,0 +1,8 @@
+partition,clusters,mixed,elements_in_mixed,largest_cluster_share,assigned,one_topic_share_of_sample
+UMAP 10D + HDBSCAN,185,7,0.109,0.092,0.723,0.614
+UMAP 2D + DP,97,37,0.197,0.04,1.0,0.803
+PCA 16 + DP,291,17,0.111,0.022,1.0,0.889
+PCA 32 + DP,265,8,0.137,0.057,1.0,0.863
+PCA 64 + DP,184,2,0.171,0.149,1.0,0.829
+PCA 96 + DP,106,2,0.377,0.231,1.0,0.623
+UMAP 10D + DP,246,8,0.051,0.035,1.0,0.949

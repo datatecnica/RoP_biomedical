@@ -1,0 +1,4 @@
+alpha,seed,converged,n_iter,clusters,clusters_100plus,noise_share,ari_vs_reference
+0.006666666666666667,0,True,117,148,96,0.0,1.0
+1.0,0,True,117,148,96,0.0,1.0
+100.0,0,True,117,148,96,0.0,1.0
