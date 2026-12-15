@@ -1,0 +1,13 @@
+recipe,clusters,ami_with_source,elems_95pct_one_source,median_sources,project_in_mixed
+V0_released,227,0.556,0.763,2.0,0.222
+V1_clean,279,0.353,0.213,4.0,0.794
+V4_clean_type_domain,274,0.382,0.246,3.0,0.765
+V1_clean,279,0.351,0.231,4.0,0.822
+V6_clean_source,232,0.544,0.682,2.0,0.118
+V2_name_only,288,0.343,0.183,4.0,0.947
+V3_all_synonyms,277,0.363,0.245,4.0,0.935
+V8_two_vectors,286,0.336,0.204,4.0,0.93
+V7_clean_code,249,0.455,0.456,3.0,0.615
+V5_clean_values,273,0.367,0.229,3.0,0.764
+V9_three_vectors,281,0.368,0.276,3.0,0.772
+V10_three_vectors_half,280,0.356,0.21,4.0,0.808
