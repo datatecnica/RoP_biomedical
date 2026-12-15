@@ -1,0 +1,100 @@
+# Figure 3 comparison runs on NYU HSRN (context hsrn, namespace data-gatherer).
+# Re-encodes the whole v2026.08 release with each MODEL-TEMPLATE in RUNS, rebuilds the FAISS
+# index, and runs the Figure 3 panels on each. Code arrives as the rop-figure3-code ConfigMap
+# (rop/ + scripts/figure3_embedding_summary.py); the release is downloaded from Hugging Face.
+# Outputs on the PVC: /work/results/sample15k_<run>/  (figures, panel data, settings)
+#                     /work/data/<run>/               (embeddings.npy + embeddings.faiss, ~8 GB each)
+# Submit and follow: deploy/k8s/figure3.sh
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rop-pvc
+  labels: {app: rop}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: csi-rbd-3-sc
+  resources:
+    requests:
+      storage: 60Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rop-figure3
+  labels: {app: rop, stage: figure3}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 259200
+  activeDeadlineSeconds: 14400
+  template:
+    metadata:
+      labels: {app: rop, stage: figure3}
+    spec:
+      restartPolicy: Never
+      securityContext:  # cluster policy: GPU pods must not run as root
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: nvidia.com/gpu.product
+                    operator: In
+                    values: [NVIDIA-H100-NVL, NVIDIA-A100-80GB-PCIe]
+      containers:
+        - name: figure3
+          image: python:3.12-slim
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              RUNS="sapbert-clean biolord-clean biolord-released"
+              V=/work/venv
+              if [ ! -f $V/.ok ]; then
+                python -m venv $V && $V/bin/pip install --quiet torch "sentence-transformers>=3" transformers \
+                  duckdb pandas pyarrow faiss-cpu umap-learn matplotlib rich pydantic huggingface_hub && touch $V/.ok
+              fi
+              rm -rf /work/code && mkdir -p /work/code && tar xzf /code/rop_code.tgz -C /work/code
+              E=/work/release/elements.parquet
+              if [ ! -f $E ]; then
+                mkdir -p /work/release
+                $V/bin/python -c "from huggingface_hub import hf_hub_download as d; import shutil; \
+                  shutil.copy(d('DataTecnica/RoP_biomedical', 'v2026.08/elements.parquet', repo_type='dataset'), '$E')"
+              fi
+              F="$V/bin/python /work/code/scripts/figure3_embedding_summary.py"
+              for run in $RUNS; do
+                model=${run%%-*}; template=${run#*-}
+                D=/work/data/$run; R=/work/results/sample15k_$run
+                echo "=== $run reembed $(date +%T)"
+                # encodes unless embeddings.npy exists; IVF cells always trained on the GPU (torch k-means)
+                $F reembed --elements $E --model $model --template $template --out $D --device cuda \
+                  --batch 512 --index-device cuda --reuse-embeddings
+                # umap and nearest do not use the index: keep earlier outputs; cells and recall do
+                for step in umap nearest cells recall; do
+                  case $step in umap) o=a_umap.parquet;; nearest) o=b_nearest.parquet;; *) o=;; esac
+                  if [ -n "$o" ] && [ -f $R/$o ]; then echo "=== $run $step kept"; continue; fi
+                  echo "=== $run $step $(date +%T)"
+                  $F $step --data-dir $D --out $R || echo "=== $run $step FAILED"
+                done
+                $F plot --results $R || echo "=== $run plot FAILED"
+              done
+              echo "=== done $(date +%T)"
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: HF_HOME, value: /work/hf}
+            - {name: PYTHONUNBUFFERED, value: "1"}
+          resources:
+            requests: {cpu: "8", memory: 48Gi, nvidia.com/gpu: 1}
+            limits: {cpu: "16", memory: 64Gi, nvidia.com/gpu: 1}
+          volumeMounts:
+            - {name: work, mountPath: /work}
+            - {name: code, mountPath: /code}
+      volumes:
+        - name: work
+          persistentVolumeClaim: {claimName: rop-pvc}
+        - name: code
+          configMap: {name: rop-figure3-code}

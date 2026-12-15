@@ -1,0 +1,100 @@
+source,field,value,n
+AMP,cardinality,single,535
+AMP,curation_status,under-review,288
+AMP,curation_status,reviewed,247
+AMP,item_type,enum,308
+AMP,item_type,numeric,191
+AMP,item_type,string,36
+AMP,unit_vocabulary,∅,525
+AMP,unit_vocabulary,free-text,10
+BIDS,cardinality,single,991
+BIDS,curation_status,auto-matched,991
+BIDS,item_type,∅,486
+BIDS,item_type,string,336
+BIDS,item_type,numeric,145
+BIDS,item_type,enum,24
+BIDS,unit_vocabulary,∅,991
+Boutique,cardinality,∅,2910
+Boutique,curation_status,reviewed,2910
+Boutique,item_type,∅,2910
+Boutique,unit_vocabulary,∅,2910
+CDISC,cardinality,single,27924
+CDISC,curation_status,auto-matched,27924
+CDISC,item_type,enum,27924
+CDISC,unit_vocabulary,∅,27924
+DICOM,cardinality,single,4395
+DICOM,cardinality,multiple,273
+DICOM,curation_status,auto-matched,4668
+DICOM,item_type,string,2019
+DICOM,item_type,numeric,1723
+DICOM,item_type,enum,736
+DICOM,item_type,date,105
+DICOM,item_type,binary,82
+DICOM,item_type,∅,3
+DICOM,unit_vocabulary,∅,4668
+DUO,cardinality,single,35
+DUO,curation_status,auto-matched,35
+DUO,item_type,enum,35
+DUO,unit_vocabulary,∅,35
+HPO,cardinality,single,19389
+HPO,curation_status,auto-matched,19389
+HPO,item_type,enum,19389
+HPO,unit_vocabulary,∅,19389
+Mondo,cardinality,single,27983
+Mondo,curation_status,auto-matched,27983
+Mondo,item_type,enum,27983
+Mondo,unit_vocabulary,∅,27983
+NINDS-CDE,cardinality,single,12114
+NINDS-CDE,curation_status,auto-matched,12114
+NINDS-CDE,item_type,string,8158
+NINDS-CDE,item_type,numeric,3520
+NINDS-CDE,item_type,date,374
+NINDS-CDE,item_type,∅,62
+NINDS-CDE,unit_vocabulary,∅,10801
+NINDS-CDE,unit_vocabulary,free-text,1313
+OMOP,cardinality,single,1196895
+OMOP,curation_status,auto-matched,1196895
+OMOP,item_type,enum,365382
+OMOP,item_type,string,300537
+OMOP,item_type,numeric,279004
+OMOP,item_type,∅,251972
+OMOP,unit_vocabulary,∅,1196895
+OMOP · ICD10PCS,cardinality,single,196734
+OMOP · ICD10PCS,curation_status,auto-matched,196734
+OMOP · ICD10PCS,item_type,enum,196731
+OMOP · ICD10PCS,item_type,string,3
+OMOP · ICD10PCS,unit_vocabulary,∅,196734
+OMOP · LOINC,cardinality,single,118968
+OMOP · LOINC,curation_status,auto-matched,118968
+OMOP · LOINC,item_type,numeric,68064
+OMOP · LOINC,item_type,∅,24007
+OMOP · LOINC,item_type,string,20068
+OMOP · LOINC,item_type,enum,6829
+OMOP · LOINC,unit_vocabulary,∅,118968
+OMOP · OMOP Genomic,cardinality,single,203559
+OMOP · OMOP Genomic,curation_status,auto-matched,203559
+OMOP · OMOP Genomic,item_type,numeric,203559
+OMOP · OMOP Genomic,unit_vocabulary,∅,203559
+OMOP · OSM,cardinality,single,198323
+OMOP · OSM,curation_status,auto-matched,198323
+OMOP · OSM,item_type,∅,198320
+OMOP · OSM,item_type,enum,3
+OMOP · OSM,unit_vocabulary,∅,198323
+OMOP · RxNorm,cardinality,single,153423
+OMOP · RxNorm,curation_status,auto-matched,153423
+OMOP · RxNorm,item_type,enum,153421
+OMOP · RxNorm,item_type,∅,2
+OMOP · RxNorm,unit_vocabulary,∅,153423
+OMOP · dm+d,cardinality,single,233187
+OMOP · dm+d,curation_status,auto-matched,233187
+OMOP · dm+d,item_type,string,233187
+OMOP · dm+d,unit_vocabulary,∅,233187
+PhenX,cardinality,single,36064
+PhenX,curation_status,auto-matched,36064
+PhenX,item_type,∅,22806
+PhenX,item_type,numeric,8983
+PhenX,item_type,string,3677
+PhenX,item_type,date,447
+PhenX,item_type,enum,151
+PhenX,unit_vocabulary,∅,33584
+PhenX,unit_vocabulary,free-text,2480

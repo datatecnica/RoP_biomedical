@@ -1,0 +1,88 @@
+{
+  "b_median_by_collection": {
+    "CARD-PathND": 0.7173966765403748,
+    "Answer-ALS": 0.7312458753585815,
+    "AMP-PD": 0.711630642414093,
+    "NACC": 0.7583496570587158,
+    "BDR": 0.7167952060699463,
+    "ASAP": 0.6896445751190186,
+    "PARTS": 0.655928373336792,
+    "AMP-AD": 0.7547492384910583,
+    "BDSA": 0.7383493781089783,
+    "AMP-CMD": 0.7646188139915466,
+    "GP2": 0.6416468620300293,
+    "AMP-RA-SLE": 0.6982506513595581,
+    "SEA-AD": 0.6755030155181885
+  },
+  "b_median_all": 0.7224620580673218,
+  "b_nearest_authority_share": {
+    "OMOP": 0.4148,
+    "NINDS-CDE": 0.2491,
+    "CDISC": 0.1173,
+    "PhenX": 0.0891,
+    "HPO": 0.0476,
+    "DICOM": 0.0447,
+    "Mondo": 0.0241,
+    "BIDS": 0.0131,
+    "DUO": 0.0003
+  },
+  "b_nearest_domain_share": {
+    "non-OMOP": 0.5852,
+    "Meas Value": 0.1422,
+    "Observation": 0.1216,
+    "Measurement": 0.0853,
+    "Geography": 0.0125,
+    "Procedure": 0.0122,
+    "Condition": 0.011,
+    "Metadata": 0.0104,
+    "Unit": 0.0049,
+    "Provider": 0.0046,
+    "Drug": 0.0029,
+    "Device": 0.0015,
+    "Visit": 0.0012,
+    "Condition Status": 0.0009,
+    "Type Concept": 0.0006,
+    "Relationship": 0.0006,
+    "Race": 0.0006,
+    "Spec Anatomic Site": 0.0006,
+    "Revenue Code": 0.0006,
+    "Regimen": 0.0003,
+    "Ethnicity": 0.0003
+  },
+  "c_cells_by_n_authorities": {
+    "1": 2048,
+    "2": 729,
+    "3": 344,
+    "4": 331,
+    "5": 223,
+    "6": 172,
+    "7": 122,
+    "8": 93,
+    "9": 30,
+    "10": 4
+  },
+  "c_cell_size": {
+    "min": 9,
+    "median": 295.0,
+    "max": 1339
+  },
+  "d_recall_ivf_nprobe10": {
+    "1": 0.0477,
+    "5": 0.2182,
+    "10": 0.3227,
+    "64": 0.5705
+  },
+  "d_recall_ivf_nprobe64": {
+    "1": 0.0477,
+    "5": 0.2159,
+    "10": 0.3318,
+    "64": 0.5932
+  },
+  "d_recall_exact": {
+    "1": 0.05,
+    "5": 0.225,
+    "10": 0.3455,
+    "64": 0.6068
+  },
+  "d_queries": 440
+}

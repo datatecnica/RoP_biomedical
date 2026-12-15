@@ -78,11 +78,11 @@ CREATE INDEX idx_elements_curation_status ON elements(curation_status);
 -- 5. Embedding + searchable text — payload for Forge's first-stage retrieval
 -- =============================================================================
 ALTER TABLE elements
-    ADD COLUMN embedding   vector(384),
+    ADD COLUMN embedding   vector(768),
     ADD COLUMN search_text TEXT;
 
 COMMENT ON COLUMN elements.embedding IS
-    'Sentence-transformer embedding (384-dim) over search_text. Default model: pritamdeka/S-BioBert-snli-multinli-stsb';
+    'Embedding (768-dim, L2-normalized) over search_text. Default model: cambridgeltl/SapBERT-from-PubMedBERT-fulltext with mean pooling';
 COMMENT ON COLUMN elements.search_text IS
     'Pre-concatenated input that produced the embedding: description ⊕ source_authority+code ⊕ collection ⊕ member_of_collections ⊕ key metadata';
 
