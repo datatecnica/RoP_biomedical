@@ -337,7 +337,9 @@ def st_merge(a, rd: Path, rec: dict) -> None:
     from rop.identifiers import ROP_ID_SQL
     tmp = final.with_suffix(".tmp.parquet")
     con = duckdb.connect()
-    con.execute(f"COPY (SELECT * REPLACE ({ROP_ID_SQL} AS rop_id) FROM read_parquet('{final}')) "
+    cols = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{final}')").fetchall()]
+    keep = "* EXCLUDE (rop_id)" if "rop_id" in cols else "*"
+    con.execute(f"COPY (SELECT {keep}, {ROP_ID_SQL} AS rop_id FROM read_parquet('{final}')) "
                 f"TO '{tmp}' (FORMAT PARQUET)")
     tmp.replace(final)
     n, ids, missing = con.execute(f"SELECT count(*), count(DISTINCT rop_id), count(*) - count(rop_id) "
