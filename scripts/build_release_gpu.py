@@ -59,7 +59,11 @@ def main() -> None:
             sys.argv = argv
             # Root logging is already configured, so the script's basicConfig is a no-op
             # and its lines carry the run format.
-            runpy.run_path(str(REPO / "scripts/figure3_embedding_summary.py"), run_name="__main__")
+            try:
+                runpy.run_path(str(REPO / "scripts/figure3_embedding_summary.py"), run_name="__main__")
+            except SystemExit as exc:  # the script ends with sys.exit(main())
+                if exc.code not in (None, 0):
+                    raise RuntimeError(f"reembed exited with code {exc.code}") from exc
             rec["vectors_dir"] = str(a.vectors_dir)
 
     if "package" in stages:

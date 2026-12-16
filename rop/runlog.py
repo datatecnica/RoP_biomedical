@@ -80,7 +80,8 @@ def setup(run_dir: Path, console_level: int = logging.INFO) -> Path:
     root.addHandler(fh)
     root.addHandler(ch)
     # Third-party chatter stays out of the debug log.
-    for noisy in ("urllib3", "filelock", "fsspec", "huggingface_hub", "matplotlib", "numba"):
+    for noisy in ("urllib3", "filelock", "fsspec", "huggingface_hub", "matplotlib", "numba",
+                  "httpcore", "httpcore2", "httpx", "httpx2"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     logging.captureWarnings(True)
     # A resumed run keeps the stages already recorded.
