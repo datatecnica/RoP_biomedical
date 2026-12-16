@@ -76,7 +76,7 @@ def main() -> None:
             if dst.exists():
                 dst.unlink()
             if a.link:
-                os.link(src, dst)
+                os.link(src.resolve(), dst)  # a hard link to the file, never to a symlink
             else:
                 shutil.copy2(src, dst)
             files[name] = {"size_bytes": dst.stat().st_size, "size_human": human(dst.stat().st_size),
