@@ -81,13 +81,13 @@ def main() -> None:
 
         con = duckdb.connect()
         el = a.out / "elements.parquet"
-        q = lambda s: con.execute(s.replace("EL", f"read_parquet('{el}')")).fetchall()
-        n = q("SELECT count(*) FROM EL")[0][0]
-        by = dict(q("SELECT source_authority, count(*) FROM EL GROUP BY 1"))
-        colls = sorted(c for c, in q("SELECT DISTINCT unnest(member_of_collections) FROM EL"))
+        q = lambda s: con.execute(s.replace("{EL}", f"read_parquet('{el}')")).fetchall()
+        n = q("SELECT count(*) FROM {EL}")[0][0]
+        by = dict(q("SELECT source_authority, count(*) FROM {EL} GROUP BY 1"))
+        colls = sorted(c for c, in q("SELECT DISTINCT unnest(member_of_collections) FROM {EL}"))
         boutique = by.get("DataTecnica-boutique", 0)
         amp = by.get("AMP (SysBio FAIRplex)", 0)
-        amp_colls = sorted(c for c, in q("SELECT DISTINCT unnest(member_of_collections) FROM EL "
+        amp_colls = sorted(c for c, in q("SELECT DISTINCT unnest(member_of_collections) FROM {EL} "
                                          "WHERE source_authority = 'AMP (SysBio FAIRplex)'"))
         emb = np.load(a.out / "embeddings.npy", mmap_mode="r")
         if emb.shape[0] != n:
@@ -146,6 +146,7 @@ def main() -> None:
                 "encoding": "mean pooling, 512-token truncation, L2-normalised, float32",
                 "athena_nonstandard_vocabularies_kept": ["NAACCR"],
                 "amp": "carried over unchanged from v2026.08 (input file not available)",
+                "duo": "carried over unchanged from v2026.08 (upstream ships OWL only; parser reads OBO)",
                 "inputs": inputs.get("sources"),
                 "pydicom_version": inputs.get("pydicom_version"),
                 "reembed": {k: reembed.get(k) for k in ("versions", "encode_seconds", "index_seconds")},

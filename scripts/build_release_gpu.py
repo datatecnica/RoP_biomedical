@@ -71,7 +71,7 @@ def main() -> None:
             runlog.run_logged([sys.executable, str(REPO / "scripts/package_release.py"),
                                "--version", a.version, "--run-dir", str(a.run_dir),
                                "--log-dir", str(a.log_dir), "--vectors-dir", str(a.vectors_dir),
-                               "--out", str(a.out)], "package_release", cwd=REPO)
+                               "--out", str(a.out), "--link"], "package_release", cwd=REPO)
             rec["out"] = str(a.out)
     log.info("done")
 
