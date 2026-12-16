@@ -397,40 +397,10 @@ def extract_archive(archive_path: Path, dest_dir: Path) -> Path:
 # Parse layer — common normalizations
 # ---------------------------------------------------------------------------
 
-def normalize_pipe_delimited(*candidates: str | None, split_on: tuple[str, ...] = ()) -> str | None:
-    """Combine synonyms into one pipe-delimited string, stripped and deduplicated.
-
-    Each candidate is one synonym: OBO synonym lines and Athena concept_synonym
-    rows already hold one name each, and names contain commas ("lymphedema,
-    hereditary, II"; dm+d drug names), so they are not split. A source whose
-    field is itself a delimited list names its delimiter in split_on (CDISC
-    Synonym(s): "; "). '|' is the list delimiter and always separates.
-    """
-    seen: set[str] = set()
-    out: list[str] = []
-    for cand in candidates:
-        if not cand:
-            continue
-        parts = [cand]
-        for sep in split_on:
-            parts = [x for p in parts for x in p.split(sep)]
-        for tok in (x for p in parts for x in p.split("|")):
-            tok = tok.strip()
-            if tok and tok not in seen:
-                seen.add(tok)
-                out.append(tok)
-    return "|".join(out) if out else None
+from rop.normalize.text import normalize_pipe_delimited  # noqa: E402,F401  (moved; re-exported)
 
 
-def normalize_id(raw: str) -> str:
-    """Strip whitespace, normalize case for vocabulary IDs.
-    Examples: 'HP:0001234 ' → 'HP:0001234'; 'mondo:0005180' → 'MONDO:0005180'.
-    """
-    raw = raw.strip()
-    if ":" in raw:
-        prefix, rest = raw.split(":", 1)
-        return f"{prefix.upper()}:{rest}"
-    return raw
+from rop.normalize.text import normalize_id  # noqa: E402,F401  (moved; re-exported)
 
 
 def parse_owl_classes(path: Path | str) -> Iterator[dict[str, Any]]:
@@ -480,87 +450,14 @@ def parse_obo(path: Path | str) -> Iterator[dict[str, Any]]:
     Captures: id, name, def, synonym, xref, is_a, is_obsolete, replaced_by.
     Multi-valued fields (synonym, xref, is_a) are returned as lists.
     """
-    path = Path(path)
-    current: dict[str, Any] | None = None
-    in_term = False
-
-    with path.open(encoding="utf-8") as f:
-        for raw_line in f:
-            line = raw_line.rstrip("\n").strip()
-            if not line:
-                if current is not None:
-                    yield current
-                    current = None
-                in_term = False
-                continue
-
-            if line == "[Term]":
-                if current is not None:
-                    yield current
-                current = {"_kind": "Term"}
-                in_term = True
-                continue
-
-            if line.startswith("[") and line.endswith("]"):
-                # Other stanza types (Typedef, Instance) — ignore for now
-                if current is not None:
-                    yield current
-                    current = None
-                in_term = False
-                continue
-
-            if not in_term or current is None:
-                continue
-
-            if ": " not in line:
-                continue
-            key, _, value = line.partition(": ")
-
-            # Inline comments after the value are stripped
-            value = re.sub(r"\s*!\s*.*$", "", value).strip()
-
-            if key in ("synonym", "xref", "is_a", "alt_id", "subset",
-                      "property_value", "consider", "intersection_of"):
-                current.setdefault(key, []).append(value)
-            else:
-                current[key] = value
-
-        if current is not None:
-            yield current
+    with Path(path).open(encoding="utf-8") as f:
+        yield from parse_obo_lines(f)
 
 
-def obo_extract_synonyms(term: dict[str, Any]) -> list[str]:
-    """Pull synonym strings out of an OBO term dict, stripping the OBO scope tags."""
-    out = []
-    for s in term.get("synonym", []):
-        # OBO synonyms look like: "Synonym name" EXACT [SOURCE:CODE]
-        m = re.match(r'^"([^"]+)"', s)
-        if m:
-            out.append(m.group(1))
-    return out
+from rop.normalize.obo import (  # noqa: E402,F401  (moved; re-exported)
+    obo_extract_definition, obo_extract_synonyms, obo_extract_xrefs, parse_obo_lines,
+)
 
-
-def obo_extract_xrefs(term: dict[str, Any]) -> list[str]:
-    """Pull database cross-references from xref lines."""
-    out = []
-    for x in term.get("xref", []):
-        # xref values look like: 'OMIM:168600' or 'MESH:D010300 "Parkinson Disease"'
-        x = x.split(" ")[0].rstrip(",")
-        if ":" in x:
-            out.append(normalize_id(x))
-    return out
-
-
-def obo_extract_definition(term: dict[str, Any]) -> str:
-    """Pull the definition string out of an OBO term, stripping citation."""
-    raw = term.get("def", "")
-    m = re.match(r'^"([^"]+)"', raw)
-    return m.group(1) if m else raw
-
-
-# ---------------------------------------------------------------------------
-# Build layer — common RoPElement scaffolding
-# ---------------------------------------------------------------------------
 
 def build_alternate_codes_jsonb(
     primary: tuple[str, str] | None,

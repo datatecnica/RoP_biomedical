@@ -26,17 +26,13 @@ from rop.ingest._common import (
     DEFAULT_SOURCES_DIR,
     IngestStats,
     git_clone,
-    normalize_pipe_delimited,
-    obo_extract_definition,
-    obo_extract_synonyms,
-    obo_extract_xrefs,
     parse_obo,
 )
-from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
+from rop.schema import RoPElement
 
 logger = logging.getLogger(__name__)
 
-from rop.runlog import note_skip  # noqa: E402
+from rop.normalize.hpo import normalize_term  # noqa: E402
 
 HPO_REPO_URL = "https://github.com/obophenotype/human-phenotype-ontology.git"
 
@@ -83,46 +79,9 @@ def ingest_hpo(
     source_version = source_version or f"HPO-{retrieved_date.isoformat()}"
 
     for term in parse_obo(obo_path):
-        if term.get("is_obsolete") == "true":
-            note_skip("HPO", "obsolete", term.get("id"))
-            continue
-
-        hp_id = term.get("id", "").strip()
-        if not hp_id.startswith("HP:"):
-            note_skip("HPO", "not_hp_id", hp_id)
-            continue
-
-        name = term.get("name", "").strip()
-        if not name:
-            note_skip("HPO", "no_name", hp_id)
-            continue
-
-        synonyms = obo_extract_synonyms(term)
-        xrefs = obo_extract_xrefs(term)
-        defn = obo_extract_definition(term) or name
-
-        metadata = {}
-        if xrefs:
-            metadata["hpo_xrefs"] = xrefs
-
-        try:
-            yield RoPElement(
-                item=name[:255],
-                description=defn,
-                item_type=ItemType.ENUM,
-                source_authority=SourceAuthority.HPO,
-                source_code=hp_id,
-                source_version=source_version,
-                source_url=f"https://hpo.jax.org/app/browse/term/{hp_id}",
-                source_retrieved_date=retrieved_date,
-                alternate_names=normalize_pipe_delimited(*synonyms),
-                metadata_=metadata or None,
-                curation_status=CurationStatus.AUTO_MATCHED,
-            )
-        except Exception as exc:
-            logger.warning("Skipped HPO term %s: %s", hp_id, exc)
-            note_skip("HPO", "validation_error", hp_id)
-            continue
+        el = normalize_term(term, source_version=source_version, retrieved_date=retrieved_date)
+        if el is not None:
+            yield el
 
 
 def run_ingest(sources_dir: Path = DEFAULT_SOURCES_DIR) -> IngestStats:

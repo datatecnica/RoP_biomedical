@@ -30,13 +30,13 @@ from rop.ingest._common import (
     DownloadResult,
     IngestStats,
     http_download,
-    normalize_pipe_delimited,
 )
-from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
+from rop.schema import RoPElement
 
 logger = logging.getLogger(__name__)
 
-from rop.runlog import note_skip  # noqa: E402
+from rop.normalize.cdisc import normalize_record  # noqa: E402
+
 
 # Direct URL for the SDTM Terminology tab-delimited file. NCI EVS publishes
 # this without authentication. URL is stable across releases (the file is
@@ -104,47 +104,9 @@ def ingest_cdisc(
         reader = csv.DictReader(f, delimiter=delim)
 
         for row in reader:
-            code = (row.get("Code") or row.get("code") or "").strip()
-            if not code:
-                note_skip("CDISC", "no_code", list(row.values())[:3])
-                continue
-            sub_value = (row.get("CDISC Submission Value") or
-                        row.get("CDISC Submission") or "").strip()
-            preferred = (row.get("NCI Preferred Term") or
-                        row.get("Preferred Term") or "").strip()
-            defn = (row.get("CDISC Definition") or
-                   row.get("Definition") or "").strip()
-            synonyms = (row.get("CDISC Synonym(s)") or
-                       row.get("Synonyms") or "").strip()
-            codelist_name = (row.get("Codelist Name") or "").strip()
-
-            item = sub_value or preferred or code
-            description = defn or preferred or sub_value or item
-
-            metadata = {}
-            if codelist_name:
-                metadata["cdisc_codelist"] = codelist_name
-            if (cl_code := (row.get("Codelist Code") or "").strip()):
-                metadata["cdisc_codelist_code"] = cl_code
-
-            try:
-                yield RoPElement(
-                    item=item[:255],
-                    description=description,
-                    item_type=ItemType.ENUM,
-                    source_authority=SourceAuthority.CDISC,
-                    source_code=code,
-                    source_version=source_version,
-                    source_url=f"https://evs.nci.nih.gov/ftp1/CDISC/SDTM/",
-                    source_retrieved_date=retrieved_date,
-                    alternate_names=normalize_pipe_delimited(synonyms, split_on=(";",)),
-                    metadata_=metadata or None,
-                    curation_status=CurationStatus.AUTO_MATCHED,
-                )
-            except Exception as exc:
-                logger.warning("Skipped CDISC %s: %s", code, exc)
-                note_skip("CDISC", "validation_error", code)
-                continue
+            el = normalize_record(row, source_version=source_version, retrieved_date=retrieved_date)
+            if el is not None:
+                yield el
 
 
 def run_ingest(sources_dir: Path = DEFAULT_SOURCES_DIR) -> IngestStats:
