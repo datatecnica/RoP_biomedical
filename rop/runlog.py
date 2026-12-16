@@ -83,6 +83,14 @@ def setup(run_dir: Path, console_level: int = logging.INFO) -> Path:
     for noisy in ("urllib3", "filelock", "fsspec", "huggingface_hub", "matplotlib", "numba"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     logging.captureWarnings(True)
+    # A resumed run keeps the stages already recorded.
+    prev = run_dir / "summary.json"
+    if prev.exists():
+        try:
+            _summary.update(json.loads(prev.read_text()))
+            logger.info("Resuming run: %d stages already in summary.json", len(_summary.get("stages", [])))
+        except json.JSONDecodeError:
+            logger.warning("summary.json unreadable; starting a new one")
     logger.info("Run directory: %s", run_dir)
     return run_dir / "build.log"
 
