@@ -26,9 +26,11 @@ from rop.ingest._common import (
     IngestStats,
     git_clone,
 )
-from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
+from rop.schema import RoPElement
 
 logger = logging.getLogger(__name__)
+
+from rop.normalize.bids import normalize_object  # noqa: E402
 
 from rop.runlog import note_skip  # noqa: E402
 
@@ -105,50 +107,10 @@ def ingest_bids(
         category = yaml_path.parent.name  # "entities", "suffixes", etc.
 
         for key, defn in data.items():
-            if not isinstance(defn, dict):
-                note_skip("BIDS", "definition_not_mapping", key)
-                continue
-            display_name = defn.get("display_name") or key
-            description = defn.get("description") or display_name
-            if not isinstance(description, str):
-                description = str(description)
-
-            metadata = {"bids_category": category}
-            if "type" in defn:
-                metadata["bids_type"] = str(defn["type"])
-            if "format" in defn:
-                metadata["bids_format"] = str(defn["format"])
-            if "value" in defn:
-                metadata["bids_value"] = str(defn["value"])
-
-            # Coarse item_type assignment
-            bids_type = (defn.get("type") or "").lower()
-            item_type: ItemType | None = None
-            if bids_type in ("number", "integer", "float"):
-                item_type = ItemType.NUMERIC
-            elif bids_type == "boolean":
-                item_type = ItemType.ENUM
-            elif bids_type == "string":
-                item_type = ItemType.STRING
-            elif bids_type in ("array", "object"):
-                item_type = ItemType.STRING
-
-            try:
-                yield RoPElement(
-                    item=str(key)[:255],
-                    description=description.strip(),
-                    item_type=item_type,
-                    source_authority=SourceAuthority.BIDS,
-                    source_code=f"BIDS:{category}:{key}",
-                    source_version=source_version,
-                    source_retrieved_date=retrieved_date,
-                    collection="RoP-Core-Imaging",
-                    metadata_=metadata,
-                    curation_status=CurationStatus.AUTO_MATCHED,
-                )
-            except Exception as exc:
-                logger.warning("Skipped BIDS %s/%s: %s", category, key, exc)
-                continue
+            el = normalize_object(key, defn, category, source_version=source_version,
+                                  retrieved_date=retrieved_date)
+            if el is not None:
+                yield el
 
 
 def run_ingest(sources_dir: Path = DEFAULT_SOURCES_DIR) -> IngestStats:

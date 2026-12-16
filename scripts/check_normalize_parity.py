@@ -42,8 +42,12 @@ def main() -> None:
     new = [e.model_dump(mode="json") for e in importlib.import_module(f"rop.normalize.{a.source}")
            .normalize(a.raw_dir, source_version="x", retrieved_date=day)]
     ing = importlib.import_module(f"rop.ingest.{a.source}")
-    old = [e.model_dump(mode="json") for e in getattr(ing, INGEST_FN[a.source])(
-        sources_dir=a.sources_dir, source_version="x", retrieved_date=day)]
+    import inspect
+    fn = getattr(ing, INGEST_FN[a.source])
+    kw = {"source_version": "x", "retrieved_date": day}
+    if "sources_dir" in inspect.signature(fn).parameters:
+        kw["sources_dir"] = a.sources_dir
+    old = [e.model_dump(mode="json") for e in fn(**kw)]
     # Row order depends on file listing order, not content: compare sorted.
     srt = lambda rows: sorted(rows, key=lambda d: (str(d.get("source_code")), json.dumps(norm(d), sort_keys=True, default=str)))
     new, old = srt(new), srt(old)

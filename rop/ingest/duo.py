@@ -20,17 +20,14 @@ from rop.ingest._common import (
     DEFAULT_SOURCES_DIR,
     IngestStats,
     git_clone,
-    normalize_pipe_delimited,
-    obo_extract_definition,
-    obo_extract_synonyms,
     parse_obo,
     parse_owl_classes,
 )
-from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
+from rop.schema import RoPElement
 
 logger = logging.getLogger(__name__)
 
-from rop.runlog import note_skip  # noqa: E402
+from rop.normalize.duo import normalize_term  # noqa: E402
 
 DUO_REPO_URL = "https://github.com/EBISPOT/DUO.git"
 
@@ -76,43 +73,9 @@ def ingest_duo(
     else:
         terms = parse_obo(obo_path)
     for term in terms:
-        if term.get("is_obsolete") == "true":
-            note_skip("DUO", "obsolete", term.get("id"))
-            continue
-        duo_id = term.get("id", "").strip()
-        if not duo_id.startswith("DUO:"):
-            note_skip("DUO", "not_duo_id", duo_id)
-            continue
-        name = term.get("name", "").strip()
-        if not name:
-            note_skip("DUO", "no_name", duo_id)
-            continue
-
-        if "iri" in term:  # OWL
-            synonyms = list(term.get("synonyms") or []) + ([term["shorthand"]] if term.get("shorthand") else [])
-            defn = term.get("definition") or name
-        else:
-            synonyms = obo_extract_synonyms(term)
-            defn = obo_extract_definition(term) or name
-
-        try:
-            yield RoPElement(
-                item=name[:255],
-                description=defn,
-                item_type=ItemType.ENUM,
-                source_authority=SourceAuthority.DUO,
-                source_code=duo_id,
-                source_version=source_version,
-                source_url=f"http://purl.obolibrary.org/obo/{duo_id.replace(':', '_')}",
-                source_retrieved_date=retrieved_date,
-                alternate_names=normalize_pipe_delimited(*synonyms),
-                collection="RoP-Core-Governance",
-                curation_status=CurationStatus.AUTO_MATCHED,
-            )
-        except Exception as exc:
-            logger.warning("Skipped DUO term %s: %s", duo_id, exc)
-            note_skip("DUO", "validation_error", duo_id)
-            continue
+        el = normalize_term(term, source_version=source_version, retrieved_date=retrieved_date)
+        if el is not None:
+            yield el
 
 
 def run_ingest(sources_dir: Path = DEFAULT_SOURCES_DIR) -> IngestStats:
