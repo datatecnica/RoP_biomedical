@@ -30,6 +30,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_skip  # noqa: E402
+
 BIDS_REPO_URL = "https://github.com/bids-standard/bids-specification.git"
 
 
@@ -92,9 +94,11 @@ def ingest_bids(
                 data = yaml.safe_load(f) or {}
         except Exception as exc:
             logger.warning("Skipped BIDS YAML %s: %s", yaml_path, exc)
+            note_skip("BIDS", "validation_error", yaml_path)
             continue
 
         if not isinstance(data, dict):
+            note_skip("BIDS", "yaml_not_mapping", yaml_path)
             continue
 
         # Categorize file by parent folder
@@ -102,6 +106,7 @@ def ingest_bids(
 
         for key, defn in data.items():
             if not isinstance(defn, dict):
+                note_skip("BIDS", "definition_not_mapping", key)
                 continue
             display_name = defn.get("display_name") or key
             description = defn.get("description") or display_name

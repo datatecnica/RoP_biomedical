@@ -29,6 +29,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_skip  # noqa: E402
+
 DUO_REPO_URL = "https://github.com/EBISPOT/DUO.git"
 
 
@@ -71,12 +73,15 @@ def ingest_duo(
 
     for term in parse_obo(obo_path):
         if term.get("is_obsolete") == "true":
+            note_skip("DUO", "obsolete", term.get("id"))
             continue
         duo_id = term.get("id", "").strip()
         if not duo_id.startswith("DUO:"):
+            note_skip("DUO", "not_duo_id", duo_id)
             continue
         name = term.get("name", "").strip()
         if not name:
+            note_skip("DUO", "no_name", duo_id)
             continue
 
         synonyms = obo_extract_synonyms(term)
@@ -98,6 +103,7 @@ def ingest_duo(
             )
         except Exception as exc:
             logger.warning("Skipped DUO term %s: %s", duo_id, exc)
+            note_skip("DUO", "validation_error", duo_id)
             continue
 
 

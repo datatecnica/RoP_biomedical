@@ -21,9 +21,15 @@ from pathlib import Path
 import sys
 
 def main():
-    foundation_path = Path("data/foundation/staging/dedup_pass1.parquet")
-    boutique_path = Path("data/boutique/staging/boutique_cdes.parquet")
-    output_path = Path("data/final/v2026.04_elements.parquet")
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--foundation", default="data/foundation/staging/dedup_pass1.parquet")
+    ap.add_argument("--boutique", default="data/boutique/staging/boutique_cdes.parquet")
+    ap.add_argument("--output", default="data/final/v2026.04_elements.parquet")
+    args = ap.parse_args()
+    foundation_path = Path(args.foundation)
+    boutique_path = Path(args.boutique)
+    output_path = Path(args.output)
 
     # Create output directory
     output_path.parent.mkdir(parents=True, exist_ok=True)

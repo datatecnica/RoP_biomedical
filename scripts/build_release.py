@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+"""Build a RoP release, stage by stage, with one verbose log per run.
+
+Stages follow Figure 1 of the Data Descriptor:
+
+  inputs     record every input file (size, SHA-256) and cloned repo commit
+  download   fetch the open sources that need no login (HPO, Mondo, DUO,
+             BIDS, CDISC, PhenX)
+  ingest     parse each open source to the common schema
+             (staging/<source>.parquet), counting every dropped row
+  loinc6     LOINC six-axis fields from Athena relationships
+  edges      cross-vocabulary edges from parser xrefs (rop.equivalence)
+  dedup      one element per authority and code, links, canonical concept
+             (sprint1_dedup_pass1.py)
+  boutique   project collections from data/sources/boutique: the combined
+             file is split by its Source column into one file per programme,
+             as in v2026.08, and ingested with ingest_boutique_cdes.py
+  amp        AMP rows carried over from the v2026.08 release
+  merge      foundation + collections + AMP (the two merge scripts)
+  validate   element validation (rop.validate) over the combined table
+  profile    data-quality checks and comparison with v2026.08
+
+  The embed, index and package stages run on the GPU machine
+  (build_release_gpu.py) from the elements.parquet this script writes.
+
+Everything is written under runs/<version>/<run_id>/: build.log (DEBUG,
+every module and subprocess, millisecond timestamps, file:line),
+findings.jsonl, summary.json and the staged parquets.
+
+Usage:
+    python scripts/build_release.py --version 2026.12 [--run-id ID]
+        [--stages inputs,download,...] [--resume]
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import logging
+import os
+import platform
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from rop import runlog  # noqa: E402
+from rop.runlog import finding, stage  # noqa: E402
+
+log = logging.getLogger("build_release")
+
+STAGES = ["inputs", "download", "ingest", "loinc6", "edges", "dedup",
+          "boutique", "amp", "merge", "validate", "profile"]
+OPEN_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde"]
+AUTO_DOWNLOAD = ["hpo", "mondo", "duo", "bids", "cdisc", "phenx"]
+# Athena vocabularies kept even though not standard (decided 2026-12-16).
+NONSTANDARD_VOCABS = {"NAACCR"}
+# Combined project file: Source tag -> collection file stem (ingest_boutique_cdes
+# names the collection after the file). Path-ND rows belong only to CARD-PathND.
+COMBINED_FILE = "CARD_and_PathND_cdes.csv"
+SOURCE_TO_COLLECTION = {"Answer ALS": "Answer ALS", "NACC": "NACC", "BDR": "BDR",
+                        "ASAP": "ASAP", "BDSA": "BDSA", "PARTS": "PART", "SEA-AD": "SEA-AD"}
+AMP_AUTHORITY = "AMP (SysBio FAIRplex)"
+PY = sys.executable
+
+
+def sha256(path: Path, block: int = 1 << 20) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(block):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ---------------------------------------------------------------- stages
+
+def st_inputs(a, rd: Path, rec: dict) -> None:
+    """Record every input: files under data/sources (size, SHA-256), git commits."""
+    out = {"recorded_at": datetime.now(timezone.utc).isoformat(), "sources": {}}
+    for d in sorted(p for p in a.sources_dir.iterdir() if p.is_dir()):
+        entry: dict = {}
+        git = d / ".git"
+        repos = [d] if git.exists() else [p.parent for p in d.glob("*/.git")]
+        if repos:
+            entry["git"] = {}
+            for r in repos:
+                try:
+                    rev = subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"],
+                                         capture_output=True, text=True, check=True).stdout.strip()
+                    date = subprocess.run(["git", "-C", str(r), "log", "-1", "--format=%cI"],
+                                          capture_output=True, text=True).stdout.strip()
+                    entry["git"][str(r.relative_to(a.sources_dir))] = {"commit": rev, "date": date}
+                except subprocess.CalledProcessError as exc:
+                    finding("inputs", "git", "warn", f"cannot read commit of {r}", error=str(exc))
+        files = [f for f in d.rglob("*") if f.is_file() and ".git" not in f.parts]
+        if not repos:
+            entry["files"] = {}
+            for f in sorted(files):
+                entry["files"][str(f.relative_to(a.sources_dir))] = {
+                    "bytes": f.stat().st_size, "sha256": sha256(f)}
+        else:
+            entry["n_files"] = len(files)
+        out["sources"][d.name] = entry
+        log.info("input %-16s %s", d.name,
+                 f"git {list(entry.get('git', {}).values())}" if repos else f"{len(entry['files'])} files")
+    try:
+        import pydicom
+        out["pydicom_version"] = pydicom.__version__
+    except ImportError:
+        finding("inputs", "pydicom", "error", "pydicom not installed: DICOM cannot be ingested")
+    (rd / "inputs.json").write_text(json.dumps(out, indent=2))
+    rec["sources"] = list(out["sources"])
+
+
+def st_download(a, rd: Path, rec: dict) -> None:
+    from rop.ingest import SOURCES
+    results = {}
+    for name in AUTO_DOWNLOAD:
+        fn = getattr(SOURCES[name], f"download_{name}")
+        t0 = time.time()
+        try:
+            r = fn(a.sources_dir)
+            results[name] = {"ok": True, "cached": getattr(r, "cached", None),
+                             "bytes": getattr(r, "bytes_downloaded", None),
+                             "seconds": round(time.time() - t0, 1)}
+            log.info("download %s: %s", name, results[name])
+        except Exception as exc:
+            results[name] = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            log.exception("download %s failed", name)
+            finding("download", name, "error", "download failed", error=str(exc))
+    rec["downloads"] = results
+    if not all(r["ok"] for r in results.values()):
+        raise RuntimeError(f"downloads failed: {[k for k, v in results.items() if not v['ok']]}")
+    # Re-record inputs now that the clones exist.
+    st_inputs(a, rd, {})
+
+
+def _ingest_fn(name: str, a):
+    from rop.ingest import athena, bids, cdisc, dicom, duo, hpo, mondo, ninds_cde, phenx
+    fns = {
+        "athena": lambda: athena.ingest_athena(sources_dir=a.sources_dir,
+                                               nonstandard_vocabs=NONSTANDARD_VOCABS),
+        "hpo": lambda: hpo.ingest_hpo(sources_dir=a.sources_dir),
+        "mondo": lambda: mondo.ingest_mondo(sources_dir=a.sources_dir),
+        "duo": lambda: duo.ingest_duo(sources_dir=a.sources_dir),
+        "dicom": lambda: dicom.ingest_dicom(),
+        "bids": lambda: bids.ingest_bids(sources_dir=a.sources_dir),
+        "cdisc": lambda: cdisc.ingest_cdisc(sources_dir=a.sources_dir),
+        "phenx": lambda: phenx.ingest_phenx(sources_dir=a.sources_dir),
+        "ninds_cde": lambda: ninds_cde.ingest_ninds_cde(sources_dir=a.sources_dir),
+    }
+    return fns[name]
+
+
+def st_ingest(a, rd: Path, rec: dict) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    staging = rd / "staging"
+    staging.mkdir(exist_ok=True)
+    counts = {}
+    for name in OPEN_SOURCES:
+        out = staging / f"{name}.parquet"
+        if a.resume and out.exists():
+            counts[name] = pq.read_metadata(out).num_rows
+            log.info("ingest %s: exists (%d rows), skipped", name, counts[name])
+            continue
+        log.info("ingest %s -> %s", name, out)
+        t0 = time.time()
+        before_skips = dict(runlog.SKIP_COUNTS)
+        tables, chunk, n = [], [], 0
+        for elem in _ingest_fn(name, a)():
+            chunk.append(elem.model_dump(mode="json"))
+            n += 1
+            if len(chunk) == 200_000:
+                tables.append(pa.Table.from_pylist(chunk))
+                chunk = []
+                log.info("  %s: %d rows so far (%.0fs)", name, n, time.time() - t0)
+        if chunk:
+            tables.append(pa.Table.from_pylist(chunk))
+        if not tables:
+            finding("ingest", name, "error", "source produced no rows")
+            raise RuntimeError(f"{name}: no rows")
+        table = pa.concat_tables(tables, promote_options="default")
+        pq.write_table(table, out)
+        skips = {f"{s}:{r}": c - before_skips.get((s, r), 0)
+                 for (s, r), c in runlog.SKIP_COUNTS.items() if c - before_skips.get((s, r), 0)}
+        counts[name] = n
+        log.info("ingest %s: %d rows in %.1fs; skipped %s", name, n, time.time() - t0, skips or "none")
+        rec.setdefault("skips", {})[name] = skips
+    rec["rows"] = counts
+    rec["events"] = {f"{w}:{e}": c for (w, e), c in runlog.EVENT_COUNTS.items()}
+    for (w, e), c in runlog.EVENT_COUNTS.items():
+        finding("ingest", e, "warn", f"{c} values changed by {w}", where=w, count=c)
+
+
+def st_loinc6(a, rd: Path, rec: dict) -> None:
+    out = rd / "staging" / "loinc_six_axis.parquet"
+    runlog.run_logged([PY, str(REPO / "scripts/enrich_athena_loinc_six_axis.py"),
+                       "--athena-dir", str(a.sources_dir / "athena"), "--out", str(out)],
+                      "enrich_athena_loinc_six_axis", cwd=REPO)
+    rec["output"] = str(out)
+
+
+def st_edges(a, rd: Path, rec: dict) -> None:
+    from rop.equivalence import harvest_all, write_edges_parquet
+    staging = rd / "staging"
+    n = write_edges_parquet(harvest_all(staging), staging / "equivalence_edges.parquet")
+    log.info("equivalence edges written: %d", n)
+    rec["edges"] = n
+    if n == 0:
+        finding("edges", "count", "error", "no cross-vocabulary edges harvested")
+
+
+def st_dedup(a, rd: Path, rec: dict) -> None:
+    staging = rd / "staging"
+    runlog.run_logged([PY, str(REPO / "scripts/sprint1_dedup_pass1.py"),
+                       "--staging-dir", str(staging), "--out", str(staging / "dedup_pass1.parquet"),
+                       "--athena-dir", str(a.sources_dir / "athena")],
+                      "sprint1_dedup_pass1", cwd=REPO)
+    import pyarrow.parquet as pq
+    rec["rows"] = pq.read_metadata(staging / "dedup_pass1.parquet").num_rows
+
+
+def st_boutique(a, rd: Path, rec: dict) -> None:
+    src = a.sources_dir / "boutique"
+    work = rd / "boutique_input"
+    work.mkdir(exist_ok=True)
+    for f in work.glob("*.csv"):
+        f.unlink()
+    split_counts = {}
+    for f in sorted(src.glob("*.csv")):
+        (work / f.name).write_bytes(f.read_bytes())
+        log.info("boutique input %s (%d bytes, sha256 %s)", f.name, f.stat().st_size, sha256(f)[:16])
+    combined = src / COMBINED_FILE
+    if combined.exists():
+        csv.field_size_limit(10 * 1024 * 1024)
+        with combined.open(encoding="utf-8", errors="replace", newline="") as h:
+            r = csv.DictReader(h)
+            fields, rows = r.fieldnames, list(r)
+        unknown = set()
+        out_rows: dict[str, list] = {c: [] for c in SOURCE_TO_COLLECTION.values()}
+        for row in rows:
+            tags = [t.strip() for t in (row.get("Source") or "").split("|") if t.strip()]
+            for t in tags:
+                if t in SOURCE_TO_COLLECTION:
+                    out_rows[SOURCE_TO_COLLECTION[t]].append(row)
+                elif t != "Path-ND":
+                    unknown.add(t)
+        if unknown:
+            finding("boutique", "source_tags", "warn", "Source tags with no collection", tags=sorted(unknown))
+        for coll, rs in out_rows.items():
+            p = work / f"{coll}_cdes.csv"
+            with p.open("w", encoding="utf-8", newline="") as h:
+                w = csv.DictWriter(h, fieldnames=fields)
+                w.writeheader()
+                w.writerows(rs)
+            split_counts[coll] = len(rs)
+        log.info("split %s (%d rows) by Source: %s", COMBINED_FILE, len(rows), split_counts)
+    else:
+        finding("boutique", "combined_file", "error", f"{COMBINED_FILE} missing")
+    rec["split"] = split_counts
+    out = rd / "staging_collections" / "boutique_cdes.parquet"
+    out.parent.mkdir(exist_ok=True)
+    runlog.run_logged([PY, str(REPO / "scripts/ingest_boutique_cdes.py"),
+                       "--input", str(work), "--output", str(out)], "ingest_boutique_cdes", cwd=REPO)
+    import pyarrow.parquet as pq
+    rec["rows"] = pq.read_metadata(out).num_rows
+
+
+def st_amp(a, rd: Path, rec: dict) -> None:
+    import duckdb
+    out = rd / "staging_collections" / "amp_cdes.parquet"
+    out.parent.mkdir(exist_ok=True)
+    prev = a.previous_elements
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT * FROM read_parquet('{prev}') WHERE source_authority = ?) "
+                f"TO '{out}' (FORMAT PARQUET)", [AMP_AUTHORITY])
+    n = con.execute(f"SELECT count(*) FROM read_parquet('{out}')").fetchone()[0]
+    log.info("AMP carried over from %s (sha256 %s): %d rows", prev, sha256(prev)[:16], n)
+    finding("amp", "carry_over", "info", "AMP not re-ingested; rows copied from previous release",
+            source=str(prev), rows=n)
+    rec["rows"] = n
+
+
+def st_merge(a, rd: Path, rec: dict) -> None:
+    staging, coll = rd / "staging", rd / "staging_collections"
+    mid = coll / "foundation_plus_boutique.parquet"
+    runlog.run_logged([PY, str(REPO / "scripts/merge_boutique_with_foundation.py"),
+                       "--foundation", str(staging / "dedup_pass1.parquet"),
+                       "--boutique", str(coll / "boutique_cdes.parquet"), "--output", str(mid)],
+                      "merge_boutique_with_foundation", cwd=REPO)
+    final = rd / "elements.parquet"
+    runlog.run_logged([PY, str(REPO / "scripts/merge_amp_with_foundation.py"),
+                       "--existing", str(mid), "--amp", str(coll / "amp_cdes.parquet"),
+                       "--output", str(final)], "merge_amp_with_foundation", cwd=REPO)
+    import pyarrow.parquet as pq
+    rec["rows"] = pq.read_metadata(final).num_rows
+    rec["sha256"] = sha256(final)
+
+
+def st_validate(a, rd: Path, rec: dict) -> None:
+    """Element validation over every row; counts by error code, examples in the log."""
+    import pyarrow.parquet as pq
+    from collections import Counter
+    from rop.schema import RoPElement
+    from rop.validate import validate_element
+    pf = pq.ParquetFile(rd / "elements.parquet")
+    parse_err, codes, examples, n = Counter(), Counter(), {}, 0
+    for batch in pf.iter_batches(batch_size=50_000):
+        for row in batch.to_pylist():
+            n += 1
+            for k in ("metadata_", "metadata_variants"):
+                if isinstance(row.get(k), str):
+                    try:
+                        row[k] = json.loads(row[k])
+                    except json.JSONDecodeError:
+                        pass
+            try:
+                el = RoPElement.model_validate(row)
+            except Exception as exc:
+                key = f"{row.get('source_authority')}: {type(exc).__name__}"
+                parse_err[key] += 1
+                if parse_err[key] <= 3:
+                    log.debug("schema parse error %s %s: %s", row.get("source_authority"),
+                              row.get("source_code"), str(exc)[:300])
+                continue
+            res = validate_element(el)
+            for e in getattr(res, "errors", []) + getattr(res, "warnings", []):
+                code = f"{el.source_authority}: {getattr(e, 'code', getattr(e, 'rule', type(e).__name__))}"
+                codes[code] += 1
+                if codes[code] <= 3:
+                    examples.setdefault(code, []).append(el.source_code)
+                    log.debug("validation %s %s: %s", code, el.source_code, getattr(e, "message", e))
+        log.info("validated %d rows", n)
+    rec.update(rows=n, schema_parse_errors=dict(parse_err), validation=dict(codes))
+    for k, c in parse_err.items():
+        finding("validate", "schema_parse", "error", f"{c} rows do not parse as RoPElement ({k})")
+    for k, c in codes.most_common():
+        finding("validate", "element_rules", "warn", f"{c} rows: {k}", examples=examples.get(k))
+
+
+def st_profile(a, rd: Path, rec: dict) -> None:
+    """Data-quality checks on the combined table and comparison with v2026.08."""
+    import duckdb
+    con = duckdb.connect()
+    new, old = rd / "elements.parquet", a.previous_elements
+    con.execute(f"CREATE VIEW n AS SELECT * FROM read_parquet('{new}')")
+    con.execute(f"CREATE VIEW o AS SELECT * FROM read_parquet('{old}')")
+    q = lambda s, p=None: con.execute(s, p or []).fetchall()
+
+    by = q("""SELECT coalesce(a.s, b.s), coalesce(b.c, 0), coalesce(a.c, 0) FROM
+              (SELECT source_authority s, count(*) c FROM n GROUP BY 1) a FULL JOIN
+              (SELECT source_authority s, count(*) c FROM o GROUP BY 1) b ON a.s = b.s ORDER BY 3 DESC""")
+    rec["by_source"] = {s: {"v2026.08": o_, "new": n_} for s, o_, n_ in by}
+    for s, o_, n_ in by:
+        lvl = "warn" if o_ and abs(n_ - o_) / o_ > 0.10 else "info"
+        finding("profile", "source_count", lvl, f"{s}: {o_} -> {n_} ({n_ - o_:+d})")
+    vre = "regexp_extract(source_version, '^Athena-([^-]+)-', 1)"
+    vocab = q(f"""SELECT coalesce(a.v, b.v), coalesce(b.c, 0), coalesce(a.c, 0) FROM
+              (SELECT {vre} v, count(*) c FROM n WHERE source_authority = 'OMOP' GROUP BY 1) a FULL JOIN
+              (SELECT {vre} v, count(*) c FROM o WHERE source_authority = 'OMOP' GROUP BY 1) b
+              ON a.v = b.v ORDER BY 2 DESC""")
+    rec["omop_vocab"] = {v: {"v2026.08": o_, "new": n_} for v, o_, n_ in vocab}
+    for v, o_, n_ in vocab:
+        if (o_ and abs(n_ - o_) / o_ > 0.10) or (o_ == 0) or (n_ == 0):
+            finding("profile", "omop_vocab_count", "warn", f"OMOP {v}: {o_} -> {n_}")
+    colls = q("""SELECT coalesce(a.c, b.c), coalesce(b.k, 0), coalesce(a.k, 0) FROM
+              (SELECT unnest(member_of_collections) c, count(*) k FROM n GROUP BY 1) a FULL JOIN
+              (SELECT unnest(member_of_collections) c, count(*) k FROM o GROUP BY 1) b ON a.c = b.c ORDER BY 1""")
+    rec["collections"] = {c: {"v2026.08": o_, "new": n_} for c, o_, n_ in colls}
+    for c, o_, n_ in colls:
+        finding("profile", "collection_count", "info" if o_ == n_ else "warn", f"{c}: {o_} -> {n_}")
+    for s, in q("SELECT DISTINCT source_authority FROM n WHERE source_authority <> 'OMOP' ORDER BY 1"):
+        gone, added = q("""SELECT (SELECT count(DISTINCT source_code) FROM o WHERE source_authority = $1
+                                   AND source_code NOT IN (SELECT source_code FROM n WHERE source_authority = $1)),
+                                  (SELECT count(DISTINCT source_code) FROM n WHERE source_authority = $1
+                                   AND source_code NOT IN (SELECT source_code FROM o WHERE source_authority = $1))""", [s])[0]
+        finding("profile", "codes_changed", "info", f"{s}: {gone} codes gone, {added} new since v2026.08")
+
+    checks = {
+        "duplicate (authority, code)": "SELECT source_authority, count(*) FROM (SELECT source_authority, source_code FROM n GROUP BY 1, 2 HAVING count(*) > 1) GROUP BY 1",
+        "empty description": "SELECT source_authority, count(*) FROM n WHERE coalesce(trim(description), '') = '' GROUP BY 1",
+        "empty item": "SELECT source_authority, count(*) FROM n WHERE coalesce(trim(item), '') = '' GROUP BY 1",
+        "values repeated around ' | '": "SELECT source_authority, count(*) FROM n WHERE \"values\" LIKE '% | %' AND split_part(\"values\", ' | ', 1) = split_part(\"values\", ' | ', 2) GROUP BY 1",
+        "item looks like an answer ('1 = Yes')": "SELECT source_authority, count(*) FROM n WHERE regexp_matches(item, '^\\s*-?[0-9]+\\s*=\\s*\\S') GROUP BY 1",
+        "NINDS code not C+digits": "SELECT source_authority, count(*) FROM n WHERE source_authority = 'NINDS-CDE' AND NOT regexp_matches(source_code, '^C[0-9]+$') GROUP BY 1",
+        "description over 4000 chars": "SELECT source_authority, count(*) FROM n WHERE length(description) > 4000 GROUP BY 1",
+        "description under 3 chars": "SELECT source_authority, count(*) FROM n WHERE length(trim(description)) < 3 GROUP BY 1",
+        "replacement character U+FFFD": "SELECT source_authority, count(*) FROM n WHERE description LIKE '%�%' OR item LIKE '%�%' GROUP BY 1",
+        "rop_id missing or duplicated": "SELECT 'all', count(*) - count(DISTINCT rop_id) + count(*) FILTER (WHERE rop_id IS NULL) FROM n",
+    }
+    rec["checks"] = {}
+    for name, sql in checks.items():
+        res = {s: c for s, c in q(sql) if c}
+        rec["checks"][name] = res
+        if res:
+            ex_sql = sql.replace("SELECT source_authority, count(*)", "SELECT source_authority, source_code, left(item, 80), left(\"values\", 80)").replace(" GROUP BY 1", " LIMIT 5")
+            try:
+                ex = q(ex_sql) if "count(*) FROM (" not in sql and name != "rop_id missing or duplicated" else None
+            except Exception:
+                ex = None
+            finding("profile", name, "warn", f"{sum(res.values())} rows", by_source=res, examples=ex)
+        else:
+            log.info("check %-40s ok", name)
+    syn = q("""SELECT source_authority, count(*) FROM n
+               WHERE alternate_names IS NOT NULL AND list_contains(
+                 list_transform(string_split(alternate_names, '|'), x -> length(trim(x)) <= 2), true)
+               GROUP BY 1""")
+    if syn:
+        finding("profile", "synonym fragments (<=2 chars)", "warn", "rows with very short synonyms",
+                by_source=dict(syn))
+
+
+# ---------------------------------------------------------------- main
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", required=True)
+    ap.add_argument("--run-id", default=datetime.now().strftime("%Y%m%d-%H%M%S"))
+    ap.add_argument("--stages", default=",".join(STAGES))
+    ap.add_argument("--resume", action="store_true", help="skip per-source ingest outputs that exist")
+    ap.add_argument("--sources-dir", type=Path, default=REPO / "data/sources")
+    ap.add_argument("--previous-elements", type=Path,
+                    default=REPO / "data/sources/rop_v2026.08/v2026.08/elements.parquet")
+    a = ap.parse_args()
+    rd = REPO / "runs" / f"v{a.version}" / a.run_id
+    logfile = runlog.setup(rd)
+    log.info("RoP release build v%s, run %s", a.version, a.run_id)
+    log.info("python %s, %s, cwd %s", platform.python_version(), platform.platform(), os.getcwd())
+    try:
+        commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        dirty = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--untracked-files=no"],
+                               capture_output=True, text=True).stdout.strip()
+    except Exception:
+        commit, dirty = "?", "?"
+    log.info("code commit %s%s", commit, " (uncommitted changes present)" if dirty else "")
+    runlog.write_summary(version=a.version, run_id=a.run_id, code_commit=commit,
+                         code_dirty=bool(dirty), log=str(logfile))
+    wanted = [s.strip() for s in a.stages.split(",") if s.strip()]
+    for s in wanted:
+        if s not in STAGES:
+            ap.error(f"unknown stage {s}")
+    for s in STAGES:
+        if s in wanted:
+            with stage(s) as rec:
+                globals()[f"st_{s}"](a, rd, rec)
+    runlog.write_summary(skips={f"{s}:{r}": c for (s, r), c in runlog.SKIP_COUNTS.items()},
+                         events={f"{w}:{e}": c for (w, e), c in runlog.EVENT_COUNTS.items()},
+                         finished=datetime.now(timezone.utc).isoformat())
+    log.info("done: %s", rd)
+
+
+if __name__ == "__main__":
+    main()

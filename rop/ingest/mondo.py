@@ -36,6 +36,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_skip  # noqa: E402
+
 MONDO_REPO_URL = "https://github.com/monarch-initiative/mondo.git"
 
 
@@ -76,12 +78,15 @@ def ingest_mondo(
 
     for term in parse_obo(obo_path):
         if term.get("is_obsolete") == "true":
+            note_skip("Mondo", "obsolete", term.get("id"))
             continue
         mondo_id = term.get("id", "").strip()
         if not mondo_id.startswith("MONDO:"):
+            note_skip("Mondo", "not_mondo_id", mondo_id)
             continue
         name = term.get("name", "").strip()
         if not name:
+            note_skip("Mondo", "no_name", mondo_id)
             continue
 
         synonyms = obo_extract_synonyms(term)
@@ -106,6 +111,7 @@ def ingest_mondo(
             )
         except Exception as exc:
             logger.warning("Skipped Mondo term %s: %s", mondo_id, exc)
+            note_skip("Mondo", "validation_error", mondo_id)
             continue
 
 

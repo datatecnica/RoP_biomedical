@@ -41,6 +41,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_skip  # noqa: E402
+
 
 # OMOP concept's domain_id → recommended RoPElement.item_type
 # This is a coarse mapping; some concepts may need refinement post-ingest.
@@ -224,6 +226,7 @@ def ingest_athena(
     sources_dir: Path = DEFAULT_SOURCES_DIR,
     standard_only: bool = True,
     skip_loinc: bool = False,
+    nonstandard_vocabs: frozenset[str] | set[str] = frozenset(),
 ) -> Iterator[RoPElement]:
     """Yield RoPElement per Athena concept.
 
@@ -238,6 +241,10 @@ def ingest_athena(
         path for v2026.04. Set True only if running Athena alongside a
         separate direct LOINC ingest (advanced; the dedup pass handles
         overlap, but skipping avoids the redundant rows entirely).
+    nonstandard_vocabs : set of vocabulary_id
+        With standard_only, also keep valid (invalid_reason empty) concepts
+        of these vocabularies when they are not standard. Athena v20260829
+        made every NAACCR concept non-standard; v2026.12 keeps them.
     """
     athena_dir = Path(athena_dir) if athena_dir else find_athena_dir(sources_dir)
     retrieved_date = retrieved_date or date.today()
@@ -267,18 +274,24 @@ def ingest_athena(
                 continue
 
             if standard_only and (row.get("standard_concept") or "").strip() != "S":
-                continue
+                if not ((row.get("vocabulary_id") or "").strip() in nonstandard_vocabs
+                        and not (row.get("invalid_reason") or "").strip()):
+                    note_skip("OMOP", f"non_standard:{(row.get('vocabulary_id') or '').strip()}", row.get("concept_id"))
+                    continue
 
             vocab_id = (row.get("vocabulary_id") or "").strip()
             if not vocab_id:
+                note_skip("OMOP", "no_vocabulary_id", row.get("concept_id"))
                 continue
             if skip_loinc and vocab_id == "LOINC":
+                note_skip("OMOP", "loinc_skipped_by_flag", row.get("concept_id"))
                 continue
 
             concept_name = (row.get("concept_name") or "").strip()
             concept_code = (row.get("concept_code") or "").strip()
             domain = (row.get("domain_id") or "").strip()
             if not concept_name:
+                note_skip("OMOP", "no_concept_name", row.get("concept_id"))
                 continue
 
             item_type = OMOP_DOMAIN_TO_ITEMTYPE.get(domain)
@@ -314,6 +327,7 @@ def ingest_athena(
                 )
             except Exception as exc:
                 logger.warning("Skipped OMOP concept %s: %s", concept_id, exc)
+                note_skip("OMOP", "validation_error", concept_id)
                 continue
 
 

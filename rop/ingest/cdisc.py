@@ -36,6 +36,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_skip  # noqa: E402
+
 # Direct URL for the SDTM Terminology tab-delimited file. NCI EVS publishes
 # this without authentication. URL is stable across releases (the file is
 # overwritten in place on each quarterly publication).
@@ -104,6 +106,7 @@ def ingest_cdisc(
         for row in reader:
             code = (row.get("Code") or row.get("code") or "").strip()
             if not code:
+                note_skip("CDISC", "no_code", list(row.values())[:3])
                 continue
             sub_value = (row.get("CDISC Submission Value") or
                         row.get("CDISC Submission") or "").strip()
@@ -140,6 +143,7 @@ def ingest_cdisc(
                 )
             except Exception as exc:
                 logger.warning("Skipped CDISC %s: %s", code, exc)
+                note_skip("CDISC", "validation_error", code)
                 continue
 
 

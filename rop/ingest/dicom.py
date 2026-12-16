@@ -27,6 +27,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_skip  # noqa: E402
+
 
 # DICOM Value Representation (VR) → RoP item_type mapping.
 # Reference: DICOM PS3.5 §6.2.
@@ -66,6 +68,7 @@ def ingest_dicom(
 
     for tag_int, (vr, vm, name, retired, keyword) in DicomDictionary.items():
         if retired:
+            note_skip("DICOM", "retired_tag", keyword)
             continue
         # Format tag as standard DICOM (group,element)
         group = (tag_int >> 16) & 0xFFFF
@@ -101,6 +104,7 @@ def ingest_dicom(
             )
         except Exception as exc:
             logger.warning("Skipped DICOM tag %s: %s", tag_str, exc)
+            note_skip("DICOM", "validation_error", tag_str)
             continue
 
 

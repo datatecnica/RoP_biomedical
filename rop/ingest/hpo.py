@@ -36,6 +36,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_skip  # noqa: E402
+
 HPO_REPO_URL = "https://github.com/obophenotype/human-phenotype-ontology.git"
 
 
@@ -82,14 +84,17 @@ def ingest_hpo(
 
     for term in parse_obo(obo_path):
         if term.get("is_obsolete") == "true":
+            note_skip("HPO", "obsolete", term.get("id"))
             continue
 
         hp_id = term.get("id", "").strip()
         if not hp_id.startswith("HP:"):
+            note_skip("HPO", "not_hp_id", hp_id)
             continue
 
         name = term.get("name", "").strip()
         if not name:
+            note_skip("HPO", "no_name", hp_id)
             continue
 
         synonyms = obo_extract_synonyms(term)
@@ -116,6 +121,7 @@ def ingest_hpo(
             )
         except Exception as exc:
             logger.warning("Skipped HPO term %s: %s", hp_id, exc)
+            note_skip("HPO", "validation_error", hp_id)
             continue
 
 

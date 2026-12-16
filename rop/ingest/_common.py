@@ -387,6 +387,9 @@ def normalize_pipe_delimited(*candidates: str | None) -> str | None:
         if not cand:
             continue
         # Tolerate input using comma, semicolon, or pipe
+        if ";" in cand or "," in cand:
+            from rop.runlog import note_event
+            note_event("normalize_pipe_delimited", "split_on_comma_or_semicolon", cand)
         for sep in (";", ","):
             cand = cand.replace(sep, "|")
         for tok in cand.split("|"):

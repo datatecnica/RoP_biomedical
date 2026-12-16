@@ -43,6 +43,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_event, note_skip  # noqa: E402
+
 
 # NINDS Data Type → RoP item_type. Real values seen in the export:
 # "Numeric Values", "Alphanumeric", "Date or Date & Time", "Date", "Time"
@@ -148,6 +150,7 @@ def ingest_ninds_cde(
             for row in reader:
                 cde_id = _col(row, "CDE ID", "CDE_ID")
                 if not cde_id:
+                    note_skip("NINDS-CDE", "no_cde_id", list(row.values())[:3])
                     continue
 
                 # NINDS export occasionally has malformed rows where the CDE ID
@@ -158,6 +161,7 @@ def ingest_ninds_cde(
                 if len(cde_id) > 40:
                     logger.debug("Skipping NINDS row — CDE ID looks malformed: %s",
                                  cde_id[:60])
+                    note_skip("NINDS-CDE", "malformed_cde_id", cde_id[:60])
                     continue
 
                 cde_name = _col(row, "CDE Name", "CDE_Name")
@@ -194,6 +198,7 @@ def ingest_ninds_cde(
                 item = variable_name or cde_name
                 description = definition or short_desc or cde_name
                 if not item or not description:
+                    note_skip("NINDS-CDE", "no_item_or_description", cde_id)
                     continue
 
                 item_type = NINDS_TYPE_TO_ITEMTYPE.get(data_type)
@@ -213,6 +218,8 @@ def ingest_ninds_cde(
                 values_field = None
                 if permissible:
                     if pv_desc:
+                        if pv_desc == permissible:
+                            note_event("NINDS-CDE", "values_repeated_as_descriptions", cde_id)
                         values_field = f"{permissible} | {pv_desc}"
                     else:
                         values_field = permissible
@@ -266,6 +273,7 @@ def ingest_ninds_cde(
                     )
                 except Exception as exc:
                     logger.warning("Skipped NINDS-CDE %s: %s", cde_id, exc)
+                    note_skip("NINDS-CDE", "validation_error", cde_id)
                     continue
 
 

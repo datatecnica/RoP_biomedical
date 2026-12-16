@@ -43,6 +43,8 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
+from rop.runlog import note_skip  # noqa: E402
+
 # Direct URL for the bulk DD_CSV ZIP. PhenX publishes this without
 # authentication under CC-BY-4.0; URL is stable across releases.
 PHENX_DD_CSV_URL = (
@@ -156,6 +158,7 @@ def ingest_phenx(
             for row in reader:
                 var_name = col(row, "Variable_Name", "variable_name", "Variable", "VARNAME")
                 if not var_name:
+                    note_skip("PhenX", "no_variable_name", path)
                     continue
 
                 description = (
@@ -215,6 +218,7 @@ def ingest_phenx(
                     )
                 except Exception as exc:
                     logger.warning("Skipped PhenX %s: %s", var_name, exc)
+                    note_skip("PhenX", "validation_error", var_name)
                     continue
 
 
