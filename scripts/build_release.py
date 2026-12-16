@@ -15,7 +15,9 @@ Stages follow Figure 1 of the Data Descriptor:
   boutique   project collections from data/sources/boutique: the combined
              file is split by its Source column into one file per programme,
              as in v2026.08, and ingested with ingest_boutique_cdes.py
-  amp        AMP rows carried over from the v2026.08 release
+  carryover  rows carried over unchanged from v2026.08: AMP (its input file
+             is not available) and any source in CARRY_OVER_IF_MISSING that
+             could not be parsed (DUO: the repository ships only OWL)
   merge      foundation + collections + AMP (the two merge scripts)
   validate   element validation (rop.validate) over the combined table
   profile    data-quality checks and comparison with v2026.08
@@ -56,7 +58,7 @@ from rop.runlog import finding, stage  # noqa: E402
 log = logging.getLogger("build_release")
 
 STAGES = ["inputs", "download", "ingest", "loinc6", "edges", "dedup",
-          "boutique", "amp", "merge", "validate", "profile"]
+          "boutique", "carryover", "merge", "validate", "profile"]
 OPEN_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde"]
 AUTO_DOWNLOAD = ["hpo", "mondo", "duo", "bids", "cdisc", "phenx"]
 # Athena vocabularies kept even though not standard (decided 2026-12-16).
@@ -67,6 +69,10 @@ COMBINED_FILE = "CARD_and_PathND_cdes.csv"
 SOURCE_TO_COLLECTION = {"Answer ALS": "Answer ALS", "NACC": "NACC", "BDR": "BDR",
                         "ASAP": "ASAP", "BDSA": "BDSA", "PARTS": "PART", "SEA-AD": "SEA-AD"}
 AMP_AUTHORITY = "AMP (SysBio FAIRplex)"
+# Open sources that may be carried over from the previous release when their
+# parser cannot read the current download (parser name -> source_authority).
+# DUO: github.com/EBISPOT/DUO ships only OWL since 2022 and the parser reads OBO.
+CARRY_OVER_IF_MISSING = {"duo": "DUO"}
 PY = sys.executable
 
 
@@ -174,7 +180,17 @@ def st_ingest(a, rd: Path, rec: dict) -> None:
         t0 = time.time()
         before_skips = dict(runlog.SKIP_COUNTS)
         tables, chunk, n = [], [], 0
-        for elem in _ingest_fn(name, a)():
+        try:
+            elements = list(_ingest_fn(name, a)()) if name in CARRY_OVER_IF_MISSING else _ingest_fn(name, a)()
+        except FileNotFoundError as exc:
+            if name not in CARRY_OVER_IF_MISSING:
+                raise
+            finding("ingest", name, "warn", "cannot parse current download; will carry over from "
+                    "previous release", error=str(exc))
+            (rd / "staging_collections").mkdir(exist_ok=True)
+            (rd / "staging_collections" / f"carry_{name}.flag").write_text(str(exc))
+            continue
+        for elem in elements:
             chunk.append(elem.model_dump(mode="json"))
             n += 1
             if len(chunk) == 200_000:
@@ -273,19 +289,27 @@ def st_boutique(a, rd: Path, rec: dict) -> None:
     rec["rows"] = pq.read_metadata(out).num_rows
 
 
-def st_amp(a, rd: Path, rec: dict) -> None:
+def st_carryover(a, rd: Path, rec: dict) -> None:
     import duckdb
-    out = rd / "staging_collections" / "amp_cdes.parquet"
-    out.parent.mkdir(exist_ok=True)
+    coll = rd / "staging_collections"
+    coll.mkdir(exist_ok=True)
+    out = coll / "carryover.parquet"
     prev = a.previous_elements
+    authorities = [AMP_AUTHORITY] + [auth for name, auth in CARRY_OVER_IF_MISSING.items()
+                                     if (coll / f"carry_{name}.flag").exists()]
     con = duckdb.connect()
-    con.execute(f"COPY (SELECT * FROM read_parquet('{prev}') WHERE source_authority = ?) "
-                f"TO '{out}' (FORMAT PARQUET)", [AMP_AUTHORITY])
-    n = con.execute(f"SELECT count(*) FROM read_parquet('{out}')").fetchone()[0]
-    log.info("AMP carried over from %s (sha256 %s): %d rows", prev, sha256(prev)[:16], n)
-    finding("amp", "carry_over", "info", "AMP not re-ingested; rows copied from previous release",
-            source=str(prev), rows=n)
-    rec["rows"] = n
+    con.execute(f"COPY (SELECT * FROM read_parquet('{prev}') WHERE source_authority IN "
+                f"({', '.join('?' for _ in authorities)})) TO '{out}' (FORMAT PARQUET)", authorities)
+    counts = dict(con.execute(f"SELECT source_authority, count(*) FROM read_parquet('{out}') "
+                              "GROUP BY 1").fetchall())
+    log.info("carried over from %s (sha256 %s): %s", prev, sha256(prev)[:16], counts)
+    for auth in authorities:
+        finding("carryover", auth, "warn" if auth != AMP_AUTHORITY else "info",
+                f"{auth} not re-ingested; {counts.get(auth, 0)} rows copied from previous release",
+                source=str(prev))
+        if not counts.get(auth):
+            raise RuntimeError(f"no {auth} rows in {prev}")
+    rec["rows"] = counts
 
 
 def st_merge(a, rd: Path, rec: dict) -> None:
@@ -297,7 +321,7 @@ def st_merge(a, rd: Path, rec: dict) -> None:
                       "merge_boutique_with_foundation", cwd=REPO)
     final = rd / "elements.parquet"
     runlog.run_logged([PY, str(REPO / "scripts/merge_amp_with_foundation.py"),
-                       "--existing", str(mid), "--amp", str(coll / "amp_cdes.parquet"),
+                       "--existing", str(mid), "--amp", str(coll / "carryover.parquet"),
                        "--output", str(final)], "merge_amp_with_foundation", cwd=REPO)
     import pyarrow.parquet as pq
     rec["rows"] = pq.read_metadata(final).num_rows
