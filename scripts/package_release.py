@@ -65,8 +65,12 @@ def main() -> None:
     with stage("package") as rec:
         a.out.mkdir(parents=True, exist_ok=True)
         files = {}
-        for name in ("elements.parquet", "embeddings.npy", "embeddings.faiss"):
-            src, dst = a.vectors_dir / name, a.out / name
+        for name in ("elements.parquet", "embeddings.npy", "embeddings.faiss", "relationships.parquet"):
+            src = (a.run_dir if name == "relationships.parquet" else a.vectors_dir) / name
+            dst = a.out / name
+            if name == "relationships.parquet" and not src.exists():
+                log.warning("no relationships.parquet in %s; bundle without it", a.run_dir)
+                continue
             if not src.exists():
                 raise FileNotFoundError(src)
             if dst.exists():
@@ -153,6 +157,10 @@ def main() -> None:
         }
         if (a.run_dir / "staging_collections" / "carry_duo.flag").exists():
             manifest["build"]["duo"] = "carried over unchanged from v2026.08 (current DUO could not be parsed)"
+        if "relationships.parquet" in files:
+            manifest["build"]["relationships"] = (
+                "relationships.parquet: relationships between RoP elements as each source published "
+                "them (relationship name, direction and annotations verbatim); both ends are rop_ids")
         (a.out / "manifest.json").write_text(json.dumps(manifest, indent=2))
         rec.update(rows=n, files={k: v["sha256"] for k, v in files.items()})
         log.info("manifest written: %s", a.out / "manifest.json")

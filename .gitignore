@@ -100,3 +100,5 @@ output/topics/cluster_compare/*.pdf
 # Release build runs (logs, staged parquets): local only
 runs/
 logs/
+# raw layer snapshots (rop/raw.py); Athena tables must not be redistributed
+data/raw/

@@ -57,8 +57,10 @@ from rop.runlog import finding, stage  # noqa: E402
 
 log = logging.getLogger("build_release")
 
-STAGES = ["inputs", "download", "ingest", "loinc6", "edges", "dedup",
-          "boutique", "carryover", "merge", "validate", "profile"]
+STAGES = ["inputs", "download", "raw", "ingest", "loinc6", "edges", "dedup",
+          "boutique", "carryover", "merge", "relationships", "validate", "profile"]
+RAW_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde",
+               "boutique"]
 OPEN_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde"]
 AUTO_DOWNLOAD = ["hpo", "mondo", "duo", "bids", "cdisc", "phenx"]
 # Athena vocabularies kept even though not standard (decided 2026-12-16).
@@ -122,6 +124,41 @@ def st_inputs(a, rd: Path, rec: dict) -> None:
         finding("inputs", "pydicom", "error", "pydicom not installed: DICOM cannot be ingested")
     (rd / "inputs.json").write_text(json.dumps(out, indent=2))
     rec["sources"] = list(out["sources"])
+
+
+def st_raw(a, rd: Path, rec: dict) -> None:
+    """Raw layer (rop/raw.py): each source as published, one snapshot per input
+    checksum under --raw-dir, shared between runs. The run records which
+    snapshot of each source it used in raw_snapshots.json."""
+    from rop.raw import write_snapshot
+    snaps = {}
+    for src in RAW_SOURCES:
+        d = write_snapshot(src, a.sources_dir, a.raw_dir)
+        m = json.loads((d / "raw_manifest.json").read_text())
+        snaps[src] = {"dir": str(d), "snapshot": m["snapshot"],
+                      "tables": {k: v["rows"] for k, v in m["tables"].items()}}
+        log.info("raw %-10s snapshot %s %s", src, m["snapshot"], snaps[src]["tables"])
+    (rd / "raw_snapshots.json").write_text(json.dumps(snaps, indent=2))
+    rec["snapshots"] = {k: v["snapshot"] for k, v in snaps.items()}
+
+
+def st_relationships(a, rd: Path, rec: dict) -> None:
+    """Relationships between RoP elements, verbatim from each source
+    (rop/normalize/relationships.py), from the raw layer."""
+    from rop.normalize.relationships import build
+    snaps = json.loads((rd / "raw_snapshots.json").read_text())
+    rep = build(rd / "elements.parquet", {k: Path(v["dir"]) for k, v in snaps.items()},
+                rd / "relationships.parquet")
+    for k, v in rep.items():
+        log.info("relationships %s: %s", k, v)
+    if rep["dangling"]:
+        finding("relationships", "dangling", "error", f"{rep['dangling']} relationships point outside RoP")
+    for k in ("hpo_unresolved", "mondo_unresolved"):
+        if rep.get(k):
+            finding("relationships", k, "info", "published relationships whose target is not a RoP element "
+                    "(kept in the raw layer only)", counts=rep[k])
+    rec.update(rows=rep["rows"], by_source_relationship=rep["by_source_relationship"],
+               sha256=sha256(rd / "relationships.parquet"))
 
 
 def st_download(a, rd: Path, rec: dict) -> None:
@@ -484,6 +521,8 @@ def main() -> None:
     ap.add_argument("--stages", default=",".join(STAGES))
     ap.add_argument("--resume", action="store_true", help="skip per-source ingest outputs that exist")
     ap.add_argument("--sources-dir", type=Path, default=REPO / "data/sources")
+    ap.add_argument("--raw-dir", type=Path, default=REPO / "data/raw",
+                    help="raw layer snapshots, shared between runs")
     ap.add_argument("--previous-elements", type=Path,
                     default=REPO / "data/sources/rop_v2026.08/v2026.08/elements.parquet")
     a = ap.parse_args()
