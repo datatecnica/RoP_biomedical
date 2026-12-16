@@ -295,7 +295,10 @@ def ingest_athena(
                 continue
 
             item_type = OMOP_DOMAIN_TO_ITEMTYPE.get(domain)
-            alt_names = normalize_pipe_delimited(*synonyms.get(concept_id, []))
+            # LOINC synonyms in Athena include RELATEDNAMES2, one ';'-delimited list
+            alt_names = normalize_pipe_delimited(
+                *synonyms.get(concept_id, []),
+                split_on=(";",) if (row.get("vocabulary_id") or "").strip() == "LOINC" else ())
 
             metadata = {
                 "omop_concept_id": concept_id,
