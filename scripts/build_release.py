@@ -336,9 +336,15 @@ def st_validate(a, rd: Path, rec: dict) -> None:
     from rop.validate import validate_element
     pf = pq.ParquetFile(rd / "elements.parquet")
     parse_err, codes, examples, n = Counter(), Counter(), {}, 0
+    # Release-table columns added after parsing (dedup, merge) are not RoPElement
+    # fields; validate the element fields only.
+    fields = set(RoPElement.model_fields)
+    extra = [c for c in pf.schema_arrow.names if c not in fields]
+    log.info("validating RoPElement fields; release-only columns not validated: %s", extra)
     for batch in pf.iter_batches(batch_size=50_000):
         for row in batch.to_pylist():
             n += 1
+            row = {k: v for k, v in row.items() if k in fields}
             for k in ("metadata_", "metadata_variants"):
                 if isinstance(row.get(k), str):
                     try:
@@ -434,7 +440,7 @@ def st_profile(a, rd: Path, rec: dict) -> None:
             log.info("check %-40s ok", name)
     syn = q("""SELECT source_authority, count(*) FROM n
                WHERE alternate_names IS NOT NULL AND list_contains(
-                 list_transform(string_split(alternate_names, '|'), x -> length(trim(x)) <= 2), true)
+                 list_transform(string_split(alternate_names, '|'), lambda x: length(trim(x)) <= 2), true)
                GROUP BY 1""")
     if syn:
         finding("profile", "synonym fragments (<=2 chars)", "warn", "rows with very short synonyms",
