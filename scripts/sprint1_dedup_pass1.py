@@ -343,7 +343,10 @@ def run_dedup(
     # Use arrow + pyarrow.parquet rather than DuckDB COPY TO with an
     # f-stringed path — eliminates the SQL injection vector entirely
     import pyarrow.parquet as pq
-    arrow_reader = con.execute(final_sql).fetch_record_batch()
+    _res = con.execute(final_sql)
+    # DuckDB >= 1.4 renamed fetch_record_batch() to to_arrow_reader().
+    arrow_reader = (_res.to_arrow_reader() if hasattr(_res, "to_arrow_reader")
+                    else _res.fetch_record_batch())
     arrow_table = arrow_reader.read_all()
     pq.write_table(arrow_table, str(out_path), compression="snappy")
     logger.info("Wrote %s in %.1fs", out_path, time.time() - t0)
