@@ -24,6 +24,7 @@ from rop.ingest._common import (
     obo_extract_definition,
     obo_extract_synonyms,
     parse_obo,
+    parse_owl_classes,
 )
 from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
@@ -41,11 +42,9 @@ def find_duo_obo(sources_dir: Path = DEFAULT_SOURCES_DIR) -> Path:
     if obo_only:
         return obo_only[0]
     if candidates:
-        # If only OWL is present, document the limitation
-        raise FileNotFoundError(
-            f"DUO ships as OWL in {duo_dir}; this parser expects OBO. "
-            "Convert via robot or use Athena's DUO mirror."
-        )
+        # DUO has shipped only OWL since 2022: the release file at the repo root
+        # (src/ontology/ holds the editors' copies).
+        return min(candidates, key=lambda c: len(c.relative_to(duo_dir).parts))
     raise FileNotFoundError(
         f"DUO not found in {duo_dir}. Run: git clone --depth 1 {DUO_REPO_URL} {duo_dir}"
     )
@@ -71,7 +70,12 @@ def ingest_duo(
     retrieved_date = retrieved_date or date.today()
     source_version = source_version or f"DUO-{retrieved_date.isoformat()}"
 
-    for term in parse_obo(obo_path):
+    if Path(obo_path).suffix == ".owl":
+        terms = parse_owl_classes(obo_path)
+        logger.info("Reading DUO from OWL: %s", obo_path)
+    else:
+        terms = parse_obo(obo_path)
+    for term in terms:
         if term.get("is_obsolete") == "true":
             note_skip("DUO", "obsolete", term.get("id"))
             continue
@@ -84,8 +88,12 @@ def ingest_duo(
             note_skip("DUO", "no_name", duo_id)
             continue
 
-        synonyms = obo_extract_synonyms(term)
-        defn = obo_extract_definition(term) or name
+        if "iri" in term:  # OWL
+            synonyms = list(term.get("synonyms") or []) + ([term["shorthand"]] if term.get("shorthand") else [])
+            defn = term.get("definition") or name
+        else:
+            synonyms = obo_extract_synonyms(term)
+            defn = obo_extract_definition(term) or name
 
         try:
             yield RoPElement(

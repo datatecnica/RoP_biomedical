@@ -43,7 +43,47 @@ from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
 
 logger = logging.getLogger(__name__)
 
-from rop.runlog import note_skip  # noqa: E402
+from rop.runlog import note_event, note_skip  # noqa: E402
+
+_ANSWERS = "__answers__"
+
+
+def _decode_mixed(raw: bytes, path: Path) -> str:
+    """PhenX data dictionaries mix encodings line by line: mostly UTF-8, some
+    Windows-1252 (curly quotes, ellipses), a few Latin-1. Decode each line with
+    the first encoding that works, so no character is replaced by U+FFFD."""
+    out = []
+    for line in raw.split(b"\n"):
+        for enc in ("utf-8", "cp1252", "latin-1"):  # latin-1 never fails
+            try:
+                out.append(line.decode(enc))
+                if enc != "utf-8":
+                    note_event("PhenX", f"line_decoded_as_{enc}", path.name)
+                break
+            except UnicodeDecodeError:
+                continue
+    text = "\n".join(out)
+    if text.startswith("\ufeff"):  # byte-order mark: header would read '\ufeffVARNAME'
+        note_event("PhenX", "byte_order_mark_removed", path.name)
+        text = text[1:]
+    return text
+
+
+def _read_phenx_csv(path: Path) -> Iterator[dict]:
+    """Rows as dicts of the named columns, plus _ANSWERS: every non-empty cell
+    from the VALUES column to the end of the row (csv.DictReader would keep only
+    the last of the unnamed columns)."""
+    import io
+    rows = csv.reader(io.StringIO(_decode_mixed(path.read_bytes(), path)))
+    header = next(rows, None)
+    if not header:
+        return
+    vi = header.index("VALUES") if "VALUES" in header else None
+    for r in rows:
+        d = {h: (r[i] if i < len(r) else None) for i, h in enumerate(header) if h}
+        if vi is not None:
+            d[_ANSWERS] = [x.strip() for x in r[vi:] if x and x.strip()]
+        yield d
 
 # Direct URL for the bulk DD_CSV ZIP. PhenX publishes this without
 # authentication under CC-BY-4.0; URL is stable across releases.
@@ -152,10 +192,8 @@ def ingest_phenx(
 
     for path in csv_paths:
         logger.debug("Parsing PhenX CSV: %s", path)
-        with Path(path).open(encoding="utf-8", errors="replace") as f:
-            reader = csv.DictReader(f)
-
-            for row in reader:
+        if True:  # one indentation level kept from the earlier file-handle block
+            for row in _read_phenx_csv(Path(path)):
                 var_name = col(row, "Variable_Name", "variable_name", "Variable", "VARNAME")
                 if not var_name:
                     note_skip("PhenX", "no_variable_name", path)
@@ -172,7 +210,13 @@ def ingest_phenx(
                 protocol_id = col(row, "Protocol_ID", "ProtocolID", "Protocol")
                 protocol_name = col(row, "Protocol_Name", "ProtocolName")
                 domain = col(row, "Domain_Name", "Domain")
-                value_set = col(row, "Variable_Values", "Values", "Codes")
+                # dbGaP layout: the first answer is under VALUES, the rest in the
+                # unnamed columns after it; all of them are kept, in order.
+                answers = row.get(_ANSWERS) or []
+                value_set = "|".join(a.replace("|", "/") for a in answers) if answers else \
+                    col(row, "Variable_Values", "Values", "Codes")
+                if len(answers) > 1:
+                    note_event("PhenX", "answers_in_unnamed_columns", var_name)
 
                 item_type = PHENX_TYPE_TO_ITEMTYPE.get(var_type)
 

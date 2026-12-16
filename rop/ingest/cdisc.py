@@ -137,7 +137,7 @@ def ingest_cdisc(
                     source_version=source_version,
                     source_url=f"https://evs.nci.nih.gov/ftp1/CDISC/SDTM/",
                     source_retrieved_date=retrieved_date,
-                    alternate_names=normalize_pipe_delimited(synonyms),
+                    alternate_names=normalize_pipe_delimited(synonyms, split_on=(";",)),
                     metadata_=metadata or None,
                     curation_status=CurationStatus.AUTO_MATCHED,
                 )

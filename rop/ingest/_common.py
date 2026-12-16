@@ -397,22 +397,24 @@ def extract_archive(archive_path: Path, dest_dir: Path) -> Path:
 # Parse layer — common normalizations
 # ---------------------------------------------------------------------------
 
-def normalize_pipe_delimited(*candidates: str | None) -> str | None:
-    """Combine multiple synonym-list strings into a single pipe-delimited
-    string with deduplication and stripping. Used for alternate_names.
+def normalize_pipe_delimited(*candidates: str | None, split_on: tuple[str, ...] = ()) -> str | None:
+    """Combine synonyms into one pipe-delimited string, stripped and deduplicated.
+
+    Each candidate is one synonym: OBO synonym lines and Athena concept_synonym
+    rows already hold one name each, and names contain commas ("lymphedema,
+    hereditary, II"; dm+d drug names), so they are not split. A source whose
+    field is itself a delimited list names its delimiter in split_on (CDISC
+    Synonym(s): "; "). '|' is the list delimiter and always separates.
     """
     seen: set[str] = set()
     out: list[str] = []
     for cand in candidates:
         if not cand:
             continue
-        # Tolerate input using comma, semicolon, or pipe
-        if ";" in cand or "," in cand:
-            from rop.runlog import note_event
-            note_event("normalize_pipe_delimited", "split_on_comma_or_semicolon", cand)
-        for sep in (";", ","):
-            cand = cand.replace(sep, "|")
-        for tok in cand.split("|"):
+        parts = [cand]
+        for sep in split_on:
+            parts = [x for p in parts for x in p.split(sep)]
+        for tok in (x for p in parts for x in p.split("|")):
             tok = tok.strip()
             if tok and tok not in seen:
                 seen.add(tok)
@@ -429,6 +431,45 @@ def normalize_id(raw: str) -> str:
         prefix, rest = raw.split(":", 1)
         return f"{prefix.upper()}:{rest}"
     return raw
+
+
+def parse_owl_classes(path: Path | str) -> Iterator[dict[str, Any]]:
+    """Yield one dict per named owl:Class in an RDF/XML OWL file (stdlib only).
+
+    Keys: id (oboInOwl:id, else derived from the IRI: DUO_0000006 -> DUO:0000006),
+    name (rdfs:label, English preferred), definition (IAO:0000115), synonyms
+    (oboInOwl:has*Synonym), shorthand, is_obsolete ("true" when owl:deprecated).
+    Imported classes are yielded too; callers filter by prefix.
+    """
+    import xml.etree.ElementTree as ET
+    ns = {"rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+          "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+          "owl": "http://www.w3.org/2002/07/owl#",
+          "obo": "http://purl.obolibrary.org/obo/",
+          "oboInOwl": "http://www.geneontology.org/formats/oboInOwl#"}
+    lang = "{http://www.w3.org/XML/1998/namespace}lang"
+
+    def texts(el, tag):
+        found = el.findall(tag, ns)
+        en = [f.text.strip() for f in found if f.text and f.get(lang) in (None, "en")]
+        return en
+
+    root = ET.parse(path).getroot()
+    for cls in root.findall("owl:Class", ns):
+        iri = cls.get(f"{{{ns['rdf']}}}about")
+        if not iri:
+            continue
+        ids = texts(cls, "oboInOwl:id")
+        local = iri.rsplit("/", 1)[-1]
+        term_id = ids[0] if ids else (local.replace("_", ":", 1) if "_" in local else local)
+        labels = texts(cls, "rdfs:label")
+        syns = [t for tag in ("hasExactSynonym", "hasRelatedSynonym", "hasNarrowSynonym", "hasBroadSynonym")
+                for t in texts(cls, f"oboInOwl:{tag}")]
+        dep = texts(cls, "owl:deprecated")
+        yield {"id": term_id, "iri": iri, "name": labels[0] if labels else "",
+               "definition": (texts(cls, "obo:IAO_0000115") or [None])[0],
+               "synonyms": syns, "shorthand": (texts(cls, "oboInOwl:shorthand") or [None])[0],
+               "is_obsolete": "true" if dep and dep[0].lower() == "true" else "false"}
 
 
 # OBO file parser — minimal, handles the term-stanza fields we care about.

@@ -59,6 +59,8 @@ logger = logging.getLogger("dedup_pass1")
 
 
 # Within-source dedup: same source_code in same source_authority collapses.
+# OMOP concept codes are unique only within a vocabulary (code "100" is an NCBI
+# gene, a NAACCR item, a DRG...), so for OMOP the vocabulary is part of the key.
 # Uses MAX() for scalars (first non-null wins after sort), array_agg + DISTINCT
 # for arrays.
 WITHIN_SOURCE_DEDUP_SQL = """
@@ -66,8 +68,9 @@ CREATE OR REPLACE TABLE within_source_dedup AS
 WITH ranked AS (
     SELECT
         *,
+        CASE WHEN source_authority = 'OMOP' THEN metadata_.omop_vocabulary_id END AS _vocab,
         ROW_NUMBER() OVER (
-            PARTITION BY source_authority, source_code
+            PARTITION BY source_authority, _vocab, source_code
             ORDER BY
                 -- Prefer rows with more populated fields
                 (CASE WHEN description IS NOT NULL THEN 1 ELSE 0 END +
@@ -105,7 +108,7 @@ SELECT
                                                        AS metadata_variants,
     COUNT(*)                                           AS source_row_count
 FROM ranked
-GROUP BY source_authority, source_code
+GROUP BY source_authority, _vocab, source_code
 """
 
 

@@ -298,8 +298,17 @@ def st_carryover(a, rd: Path, rec: dict) -> None:
     authorities = [AMP_AUTHORITY] + [auth for name, auth in CARRY_OVER_IF_MISSING.items()
                                      if (coll / f"carry_{name}.flag").exists()]
     con = duckdb.connect()
-    con.execute(f"COPY (SELECT * FROM read_parquet('{prev}') WHERE source_authority IN "
+    # Carried-over rows are brought to the element schema: v2026.08 wrote AMP with
+    # curation_status 'reviewed' (not a CurationStatus) and NULL alternate_codes.
+    con.execute(f"COPY (SELECT * REPLACE ("
+                f"CASE WHEN curation_status = 'reviewed' THEN 'expert-curated' ELSE curation_status END "
+                f"AS curation_status, "
+                f"COALESCE(alternate_codes, []::STRUCT(vocabulary VARCHAR, code VARCHAR)[]) AS alternate_codes, "
+                f"COALESCE(cardinality, 'single') AS cardinality) "
+                f"FROM read_parquet('{prev}') WHERE source_authority IN "
                 f"({', '.join('?' for _ in authorities)})) TO '{out}' (FORMAT PARQUET)", authorities)
+    log.info("carried-over rows: curation_status 'reviewed' -> 'expert-curated', "
+             "NULL alternate_codes -> [], NULL cardinality -> 'single'")
     counts = dict(con.execute(f"SELECT source_authority, count(*) FROM read_parquet('{out}') "
                               "GROUP BY 1").fetchall())
     log.info("carried over from %s (sha256 %s): %s", prev, sha256(prev)[:16], counts)
@@ -323,8 +332,24 @@ def st_merge(a, rd: Path, rec: dict) -> None:
     runlog.run_logged([PY, str(REPO / "scripts/merge_amp_with_foundation.py"),
                        "--existing", str(mid), "--amp", str(coll / "carryover.parquet"),
                        "--output", str(final)], "merge_amp_with_foundation", cwd=REPO)
-    import pyarrow.parquet as pq
-    rec["rows"] = pq.read_metadata(final).num_rows
+    # rop_id from the source accession (rop/identifiers.py), for every row.
+    import duckdb
+    from rop.identifiers import ROP_ID_SQL
+    tmp = final.with_suffix(".tmp.parquet")
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT * REPLACE ({ROP_ID_SQL} AS rop_id) FROM read_parquet('{final}')) "
+                f"TO '{tmp}' (FORMAT PARQUET)")
+    tmp.replace(final)
+    n, ids, missing = con.execute(f"SELECT count(*), count(DISTINCT rop_id), count(*) - count(rop_id) "
+                                  f"FROM read_parquet('{final}')").fetchone()
+    log.info("rop_id: %d rows, %d distinct, %d missing", n, ids, missing)
+    dups = con.execute(f"SELECT rop_id, count(*) FROM read_parquet('{final}') WHERE rop_id IS NOT NULL "
+                       f"GROUP BY 1 HAVING count(*) > 1 ORDER BY 2 DESC LIMIT 20").fetchall()
+    if dups or missing:
+        finding("merge", "rop_id", "error", f"rop_id not unique or missing: {n - ids} duplicates, "
+                f"{missing} missing", examples=dups)
+    rec["rows"] = n
+    rec["rop_id_distinct"] = ids
     rec["sha256"] = sha256(final)
 
 
@@ -414,7 +439,8 @@ def st_profile(a, rd: Path, rec: dict) -> None:
         finding("profile", "codes_changed", "info", f"{s}: {gone} codes gone, {added} new since v2026.08")
 
     checks = {
-        "duplicate (authority, code)": "SELECT source_authority, count(*) FROM (SELECT source_authority, source_code FROM n GROUP BY 1, 2 HAVING count(*) > 1) GROUP BY 1",
+        "duplicate rop_id": "SELECT source_authority, count(*) FROM (SELECT source_authority, rop_id FROM n GROUP BY 1, 2 HAVING count(*) > 1) GROUP BY 1",
+        "project item in more than one collection": "SELECT source_authority, count(*) FROM (SELECT source_authority, source_code FROM n WHERE source_authority IN ('DataTecnica-boutique', 'AMP (SysBio FAIRplex)') GROUP BY 1, 2 HAVING count(*) > 1) GROUP BY 1",
         "empty description": "SELECT source_authority, count(*) FROM n WHERE coalesce(trim(description), '') = '' GROUP BY 1",
         "empty item": "SELECT source_authority, count(*) FROM n WHERE coalesce(trim(item), '') = '' GROUP BY 1",
         "values repeated around ' | '": "SELECT source_authority, count(*) FROM n WHERE \"values\" LIKE '% | %' AND split_part(\"values\", ' | ', 1) = split_part(\"values\", ' | ', 2) GROUP BY 1",
@@ -422,8 +448,8 @@ def st_profile(a, rd: Path, rec: dict) -> None:
         "NINDS code not C+digits": "SELECT source_authority, count(*) FROM n WHERE source_authority = 'NINDS-CDE' AND NOT regexp_matches(source_code, '^C[0-9]+$') GROUP BY 1",
         "description over 4000 chars": "SELECT source_authority, count(*) FROM n WHERE length(description) > 4000 GROUP BY 1",
         "description under 3 chars": "SELECT source_authority, count(*) FROM n WHERE length(trim(description)) < 3 GROUP BY 1",
-        "replacement character U+FFFD": "SELECT source_authority, count(*) FROM n WHERE description LIKE '%�%' OR item LIKE '%�%' GROUP BY 1",
-        "rop_id missing or duplicated": "SELECT 'all', count(*) - count(DISTINCT rop_id) + count(*) FILTER (WHERE rop_id IS NULL) FROM n",
+        "replacement character U+FFFD": "SELECT source_authority, count(*) FROM n WHERE description LIKE '%�%' OR item LIKE '%�%' OR \"values\" LIKE '%�%' GROUP BY 1",
+        "rop_id missing": "SELECT source_authority, count(*) FROM n WHERE rop_id IS NULL GROUP BY 1",
     }
     rec["checks"] = {}
     for name, sql in checks.items():

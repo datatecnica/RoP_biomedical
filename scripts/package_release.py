@@ -146,12 +146,13 @@ def main() -> None:
                 "encoding": "mean pooling, 512-token truncation, L2-normalised, float32",
                 "athena_nonstandard_vocabularies_kept": ["NAACCR"],
                 "amp": "carried over unchanged from v2026.08 (input file not available)",
-                "duo": "carried over unchanged from v2026.08 (upstream ships OWL only; parser reads OBO)",
                 "inputs": inputs.get("sources"),
                 "pydicom_version": inputs.get("pydicom_version"),
                 "reembed": {k: reembed.get(k) for k in ("versions", "encode_seconds", "index_seconds")},
             },
         }
+        if (a.run_dir / "staging_collections" / "carry_duo.flag").exists():
+            manifest["build"]["duo"] = "carried over unchanged from v2026.08 (current DUO could not be parsed)"
         (a.out / "manifest.json").write_text(json.dumps(manifest, indent=2))
         rec.update(rows=n, files={k: v["sha256"] for k, v in files.items()})
         log.info("manifest written: %s", a.out / "manifest.json")

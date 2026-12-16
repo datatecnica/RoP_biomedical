@@ -144,6 +144,7 @@ def ingest_loinc(
             alt_names = normalize_pipe_delimited(
                 row.get("RELATEDNAMES2"),
                 shortname if shortname and shortname != item else None,
+                split_on=(";",),  # RELATEDNAMES2 is a ';'-delimited list
             )
 
             metadata = {

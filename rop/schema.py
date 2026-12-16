@@ -41,6 +41,7 @@ class SourceAuthority(str, Enum):
     BIDS = "BIDS"
     AMP_SYSBIO = "AMP (SysBio FAIRplex)"
     DATATECNICA = "DataTecnica-derived"
+    DATATECNICA_BOUTIQUE = "DataTecnica-boutique"  # curated project collections
 
 
 class CurationStatus(str, Enum):
