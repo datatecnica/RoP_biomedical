@@ -72,6 +72,11 @@ WITH ranked AS (
         ROW_NUMBER() OVER (
             PARTITION BY source_authority, _vocab, source_code
             ORDER BY
+                -- CDISC: a term in several codelists has a different submission
+                -- value in each (TENMW101 in a TESTCD codelist, "TENMW1-Was
+                -- Walk/Run Performed" in the TEST one); the longest, readable
+                -- one is the item, the others become alternate names (below).
+                CASE WHEN source_authority = 'CDISC' THEN length(item) END DESC NULLS LAST,
                 -- Prefer rows with more populated fields
                 (CASE WHEN description IS NOT NULL THEN 1 ELSE 0 END +
                  CASE WHEN unit_of_measure IS NOT NULL THEN 1 ELSE 0 END +
@@ -108,9 +113,19 @@ SELECT
     LIST(metadata_ ORDER BY _input_order) FILTER (WHERE metadata_ IS NOT NULL)
                                                        AS metadata_variants,
     COUNT(*)                                           AS source_row_count,
-    MIN(_input_order)                                  AS _first_input
+    MIN(_input_order)                                  AS _first_input,
+    LIST(DISTINCT item ORDER BY item) FILTER (WHERE source_authority = 'CDISC')
+                                                       AS _cdisc_items
 FROM ranked
 GROUP BY source_authority, _vocab, source_code
+"""
+
+CDISC_OTHER_VALUES_SQL = """
+UPDATE within_source_dedup
+SET alternate_names = NULLIF(array_to_string(list_sort(list_distinct(list_filter(
+        flatten([string_split(coalesce(alternate_names, ''), '|'), _cdisc_items]),
+        lambda x: x <> '' AND x <> item))), '|'), '')
+WHERE source_authority = 'CDISC' AND len(_cdisc_items) > 1
 """
 
 
@@ -246,6 +261,8 @@ def run_dedup(
 
     # Now run dedup on the combined table
     con.execute(WITHIN_SOURCE_DEDUP_SQL.replace("FROM read_parquet(?)", "FROM all_sources"), [])
+    con.execute(CDISC_OTHER_VALUES_SQL)
+    con.execute("ALTER TABLE within_source_dedup DROP COLUMN _cdisc_items")
     n_after = con.execute(
         "SELECT COUNT(*) FROM within_source_dedup"
     ).fetchone()[0]
