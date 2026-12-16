@@ -76,7 +76,8 @@ WITH ranked AS (
                 (CASE WHEN description IS NOT NULL THEN 1 ELSE 0 END +
                  CASE WHEN unit_of_measure IS NOT NULL THEN 1 ELSE 0 END +
                  CASE WHEN plausible_min IS NOT NULL THEN 1 ELSE 0 END) DESC,
-                source_retrieved_date DESC NULLS LAST
+                source_retrieved_date DESC NULLS LAST,
+                _input_order
         ) AS rn
     FROM read_parquet(?)
 )
@@ -101,12 +102,13 @@ SELECT
                                                        AS canonical_concept_id,
     ANY_VALUE(curation_status) FILTER (WHERE rn = 1)   AS curation_status,
     -- Arrays: union, deduplicated (alternate_names is pipe-delimited string, member_of_collections is array)
-    STRING_AGG(DISTINCT alternate_names, '|')          AS alternate_names,
-    LIST_DISTINCT(FLATTEN(LIST(member_of_collections))) AS member_of_collections,
+    STRING_AGG(DISTINCT alternate_names, '|' ORDER BY alternate_names) AS alternate_names,
+    LIST_DISTINCT(FLATTEN(LIST(member_of_collections ORDER BY _input_order))) AS member_of_collections,
     -- Metadata: collect all non-null variants (downstream merges)
-    LIST(metadata_) FILTER (WHERE metadata_ IS NOT NULL)
+    LIST(metadata_ ORDER BY _input_order) FILTER (WHERE metadata_ IS NOT NULL)
                                                        AS metadata_variants,
-    COUNT(*)                                           AS source_row_count
+    COUNT(*)                                           AS source_row_count,
+    MIN(_input_order)                                  AS _first_input
 FROM ranked
 GROUP BY source_authority, _vocab, source_code
 """
@@ -231,7 +233,14 @@ def run_dedup(
     logger.info("Stage 1: within-source dedup over %d source parquets", len(source_parquets))
 
     # Build UNION ALL query
-    union_parts = [f"SELECT * FROM read_parquet('{p}')" for p in source_parquets]
+    # _input_order: file (sorted by name) then row within the file. It breaks
+    # ties in the dedup ranking and orders the aggregated lists, so the same
+    # staging tables always give the same release (32 threads otherwise pick
+    # an arbitrary row among equally ranked duplicates).
+    source_parquets = sorted(source_parquets, key=lambda p: p.name)
+    union_parts = [f"SELECT * EXCLUDE (file_row_number), ({i}::BIGINT << 40) + file_row_number AS _input_order "
+                   f"FROM read_parquet('{p}', file_row_number = true)"
+                   for i, p in enumerate(source_parquets)]
     union_query = " UNION ALL BY NAME ".join(union_parts)
     con.execute(f"CREATE TABLE all_sources AS {union_query}")
 
@@ -311,10 +320,10 @@ def run_dedup(
             CREATE OR REPLACE TABLE alternate_codes_agg AS
             SELECT
                 target_concept_id,
-                LIST(DISTINCT STRUCT_PACK(
+                LIST_SORT(LIST(DISTINCT STRUCT_PACK(
                     vocabulary := src_vocab,
                     code := src_code
-                )) AS alternate_codes
+                ))) AS alternate_codes
             FROM athena_maps_to_edges
             GROUP BY target_concept_id
         """)
@@ -331,16 +340,18 @@ def run_dedup(
     if athena_dir:
         final_sql = """
             SELECT
-                ws.*,
+                ws.* EXCLUDE (_first_input),
                 COALESCE(ac.alternate_codes, []) AS alternate_codes
             FROM within_source_dedup ws
             LEFT JOIN alternate_codes_agg ac
                 ON ws.canonical_concept_id = ac.target_concept_id
+            ORDER BY ws._first_input
         """
     else:
         final_sql = """
-            SELECT *, CAST([] AS STRUCT(vocabulary VARCHAR, code VARCHAR)[]) AS alternate_codes
+            SELECT * EXCLUDE (_first_input), CAST([] AS STRUCT(vocabulary VARCHAR, code VARCHAR)[]) AS alternate_codes
             FROM within_source_dedup
+            ORDER BY _first_input
         """
 
     # Use arrow + pyarrow.parquet rather than DuckDB COPY TO with an
