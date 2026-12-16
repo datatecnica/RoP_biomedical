@@ -99,3 +99,4 @@ output/topics/cluster_compare/*.pdf
 
 # Release build runs (logs, staged parquets): local only
 runs/
+logs/

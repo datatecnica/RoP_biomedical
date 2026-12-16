@@ -23,9 +23,9 @@ Stages follow Figure 1 of the Data Descriptor:
   The embed, index and package stages run on the GPU machine
   (build_release_gpu.py) from the elements.parquet this script writes.
 
-Everything is written under runs/<version>/<run_id>/: build.log (DEBUG,
-every module and subprocess, millisecond timestamps, file:line),
-findings.jsonl, summary.json and the staged parquets.
+Logs go to logs/<version>/<run_id>/: build.log (DEBUG, every module and
+subprocess, millisecond timestamps, file:line), findings.jsonl and
+summary.json. Staged parquets and inputs.json go to runs/<version>/<run_id>/.
 
 Usage:
     python scripts/build_release.py --version 2026.12 [--run-id ID]
@@ -429,8 +429,21 @@ def main() -> None:
     ap.add_argument("--previous-elements", type=Path,
                     default=REPO / "data/sources/rop_v2026.08/v2026.08/elements.parquet")
     a = ap.parse_args()
-    rd = REPO / "runs" / f"v{a.version}" / a.run_id
-    logfile = runlog.setup(rd)
+    rd = REPO / "runs" / f"v{a.version}" / a.run_id          # staged data
+    ld = REPO / "logs" / f"v{a.version}" / a.run_id          # build.log, findings, summary
+    rd.mkdir(parents=True, exist_ok=True)
+    logfile = runlog.setup(ld)
+    log.info("staged data in %s", rd)
+    if not os.environ.get("SSL_CERT_FILE"):
+        # macOS framework Pythons ship without system root certificates: use certifi's.
+        try:
+            import certifi
+            os.environ["SSL_CERT_FILE"] = certifi.where()
+            log.info("SSL_CERT_FILE not set; using certifi bundle %s", certifi.where())
+        except ImportError:
+            log.warning("SSL_CERT_FILE not set and certifi missing: HTTPS downloads may fail")
+    else:
+        log.info("SSL_CERT_FILE=%s", os.environ["SSL_CERT_FILE"])
     log.info("RoP release build v%s, run %s", a.version, a.run_id)
     log.info("python %s, %s, cwd %s", platform.python_version(), platform.platform(), os.getcwd())
     try:

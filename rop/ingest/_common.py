@@ -180,7 +180,13 @@ def git_clone(
 
     dest = Path(dest)
     if dest.exists() and not overwrite:
-        head = _git_head_sha(dest)
+        try:
+            head = _git_head_sha(dest)
+        except subprocess.CalledProcessError:
+            head = ""
+        if not head or not any(f for f in dest.iterdir() if f.name != ".git"):
+            raise RuntimeError(f"{dest} exists but is not a complete git clone; delete it and retry")
+        logger.info("git clone %s: using existing clone %s at %s", repo_url, dest, head)
         size = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
         return DownloadResult(
             source_name=dest.name,
@@ -208,8 +214,22 @@ def git_clone(
     if branch:
         cmd += ["--branch", branch]
     cmd += ["--", repo_url, str(dest)]
-    logger.info("git clone %s → %s", repo_url, dest)
-    subprocess.run(cmd, check=True, capture_output=True, timeout=300)
+    import os
+    timeout = int(os.environ.get("ROP_GIT_CLONE_TIMEOUT", "1800"))
+    logger.info("git clone %s → %s (timeout %ds)", repo_url, dest, timeout)
+    try:
+        r = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=timeout)
+        if r.stderr.strip():
+            logger.debug("git clone stderr: %s", r.stderr.strip()[-2000:])
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        err = getattr(exc, "stderr", None)
+        logger.error("git clone %s failed: %s; stderr: %s", repo_url, exc,
+                     (err.decode() if isinstance(err, bytes) else err or "")[-2000:])
+        # A partial clone must not be mistaken for a cached one on the next run.
+        if dest.exists():
+            shutil.rmtree(dest, ignore_errors=True)
+            logger.warning("removed partial clone %s", dest)
+        raise
 
     head = _git_head_sha(dest)
     size = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())

@@ -1,0 +1,42 @@
+# Embedding, index and packaging stages of a RoP release build (scripts/build_release.py
+# writes elements.parquet locally; this pod runs figure3_embedding_summary.py reembed and
+# scripts/package_release.py). NYU HSRN, namespace data-gatherer, A100 80GB.
+# rop-pvc is ReadWriteOnce: no other pod may hold it on another node.
+#
+#   kubectl --context hsrn -n data-gatherer apply -f deploy/k8s/release_gpu.yaml
+#   kubectl --context hsrn -n data-gatherer delete pod rop-release-gpu
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rop-release-gpu
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 43200
+  securityContext:  # cluster policy: GPU pods must not run as root
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: nvidia.com/gpu.product
+                operator: In
+                values: [NVIDIA-A100-80GB-PCIe]
+  containers:
+    - name: c
+      image: python:3.12-slim
+      command: ["sleep", "43200"]
+      env:
+        - {name: HOME, value: /work/venv_cuml_home}
+        - {name: HF_HOME, value: /work/hf}
+        - {name: PYTHONUNBUFFERED, value: "1"}
+      resources:
+        requests: {cpu: "16", memory: 96Gi, nvidia.com/gpu: 1}
+        limits: {cpu: "16", memory: 120Gi, nvidia.com/gpu: 1}
+      volumeMounts:
+        - {name: work, mountPath: /work}
+  volumes:
+    - name: work
+      persistentVolumeClaim: {claimName: rop-pvc}
