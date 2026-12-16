@@ -35,27 +35,18 @@ from rop.ingest._common import (
     DEFAULT_SOURCES_DIR,
     IngestStats,
     extract_archive,
-    normalize_pipe_delimited,
 )
-from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
+from rop.schema import RoPElement
 
 logger = logging.getLogger(__name__)
 
-from rop.runlog import note_skip  # noqa: E402
 
 
 # OMOP concept's domain_id → recommended RoPElement.item_type
 # This is a coarse mapping; some concepts may need refinement post-ingest.
-OMOP_DOMAIN_TO_ITEMTYPE: dict[str, ItemType] = {
-    "Measurement": ItemType.NUMERIC,
-    "Observation": ItemType.STRING,
-    "Condition": ItemType.ENUM,
-    "Drug": ItemType.ENUM,
-    "Procedure": ItemType.ENUM,
-    "Device": ItemType.STRING,
-    "Unit": ItemType.STRING,
-    "Specimen": ItemType.ENUM,
-}
+from rop.normalize.athena import (  # noqa: E402,F401  (re-exported)
+    LOINC_AXIS_RELATIONSHIPS, OMOP_DOMAIN_TO_ITEMTYPE, normalize_concept,
+)
 
 
 def _sniff_delimiter(csv_path: Path, sample_bytes: int = 8192) -> str:
@@ -137,16 +128,6 @@ def _read_synonyms(athena_dir: Path) -> dict[int, list[str]]:
 # OMOP relationship_ids that decompose LOINC into its six axes. These are
 # the canonical strings used in CONCEPT_RELATIONSHIP for LOINC concepts;
 # see the OHDSI Vocabulary v5.0 wiki LOINC page for documentation.
-LOINC_AXIS_RELATIONSHIPS: dict[str, str] = {
-    "Has component":   "axis_component",
-    "Has property":    "axis_property",
-    "Has time aspect": "axis_time",
-    "Has system":      "axis_system",
-    "Has scale type":  "axis_scale",
-    "Has method type": "axis_method",
-}
-
-
 def _build_loinc_six_axis_map(athena_dir: Path) -> dict[int, dict[str, str]]:
     """Build {loinc_concept_id: {axis_component, axis_property, ...}}.
 
@@ -268,70 +249,12 @@ def ingest_athena(
     with concept_csv.open(encoding="utf-8", errors="replace") as f:
         reader = csv.DictReader(f, delimiter=main_delim)
         for row in reader:
-            try:
-                concept_id = int(row["concept_id"])
-            except (KeyError, ValueError, TypeError):
-                continue
-
-            if standard_only and (row.get("standard_concept") or "").strip() != "S":
-                if not ((row.get("vocabulary_id") or "").strip() in nonstandard_vocabs
-                        and not (row.get("invalid_reason") or "").strip()):
-                    note_skip("OMOP", f"non_standard:{(row.get('vocabulary_id') or '').strip()}", row.get("concept_id"))
-                    continue
-
-            vocab_id = (row.get("vocabulary_id") or "").strip()
-            if not vocab_id:
-                note_skip("OMOP", "no_vocabulary_id", row.get("concept_id"))
-                continue
-            if skip_loinc and vocab_id == "LOINC":
-                note_skip("OMOP", "loinc_skipped_by_flag", row.get("concept_id"))
-                continue
-
-            concept_name = (row.get("concept_name") or "").strip()
-            concept_code = (row.get("concept_code") or "").strip()
-            domain = (row.get("domain_id") or "").strip()
-            if not concept_name:
-                note_skip("OMOP", "no_concept_name", row.get("concept_id"))
-                continue
-
-            item_type = OMOP_DOMAIN_TO_ITEMTYPE.get(domain)
-            # LOINC synonyms in Athena include RELATEDNAMES2, one ';'-delimited list
-            alt_names = normalize_pipe_delimited(
-                *synonyms.get(concept_id, []),
-                split_on=(";",) if (row.get("vocabulary_id") or "").strip() == "LOINC" else ())
-
-            metadata = {
-                "omop_concept_id": concept_id,
-                "omop_domain_id": domain or None,
-                "omop_concept_class_id": (row.get("concept_class_id") or "").strip() or None,
-                "omop_standard_concept": (row.get("standard_concept") or "").strip() or None,
-                "omop_vocabulary_id": vocab_id,
-            }
-            metadata = {k: v for k, v in metadata.items() if v is not None}
-
-            # LOINC six-axis enrichment from CONCEPT_RELATIONSHIP
-            if vocab_id == "LOINC" and concept_id in six_axis_map:
-                metadata.update(six_axis_map[concept_id])
-
-            try:
-                yield RoPElement(
-                    item=concept_name[:255],
-                    description=concept_name,
-                    item_type=item_type,
-                    source_authority=SourceAuthority.OMOP,
-                    source_code=concept_code or str(concept_id),
-                    source_version=f"Athena-{vocab_id}-{vocab_versions.get(vocab_id, 'unknown')}",
-                    source_url=f"https://athena.ohdsi.org/search-terms/terms/{concept_id}",
-                    source_retrieved_date=retrieved_date,
-                    alternate_names=alt_names,
-                    canonical_concept_id=concept_id,
-                    metadata_=metadata,
-                    curation_status=CurationStatus.AUTO_MATCHED,
-                )
-            except Exception as exc:
-                logger.warning("Skipped OMOP concept %s: %s", concept_id, exc)
-                note_skip("OMOP", "validation_error", concept_id)
-                continue
+            el = normalize_concept(row, vocab_versions=vocab_versions, synonyms=synonyms,
+                                   six_axis_map=six_axis_map, retrieved_date=retrieved_date,
+                                   standard_only=standard_only, skip_loinc=skip_loinc,
+                                   nonstandard_vocabs=nonstandard_vocabs)
+            if el is not None:
+                yield el
 
 
 def run_ingest(sources_dir: Path = DEFAULT_SOURCES_DIR) -> IngestStats:

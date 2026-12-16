@@ -6,19 +6,23 @@ Stages follow Figure 1 of the Data Descriptor:
   inputs     record every input file (size, SHA-256) and cloned repo commit
   download   fetch the open sources that need no login (HPO, Mondo, DUO,
              BIDS, CDISC, PhenX)
-  ingest     parse each open source to the common schema
-             (staging/<source>.parquet), counting every dropped row
+  raw        snapshot each source as published (rop/raw.py): tables in
+             data/raw/<source>/<sha16>/, recorded in raw_snapshots.json
+  normalize  each open source from its raw snapshot to the common schema
+             (rop/normalize/<source>.py -> staging/<source>.parquet),
+             counting every dropped row and every changed value
   loinc6     LOINC six-axis fields from Athena relationships
   edges      cross-vocabulary edges from parser xrefs (rop.equivalence)
   dedup      one element per authority and code, links, canonical concept
              (sprint1_dedup_pass1.py)
-  boutique   project collections from data/sources/boutique: the combined
-             file is split by its Source column into one file per programme,
-             as in v2026.08, and ingested with ingest_boutique_cdes.py
+  boutique   project collections from the boutique raw snapshot: rows of
+             the combined file go to each programme named in their Source
+             column, as in v2026.08 (rop/normalize/boutique.py)
   carryover  rows carried over unchanged from v2026.08: AMP (its input file
              is not available) and any source in CARRY_OVER_IF_MISSING that
              could not be parsed (DUO: the repository ships only OWL)
   merge      foundation + collections + AMP (the two merge scripts)
+  relationships  relationships as each source states them (verbatim)
   validate   element validation (rop.validate) over the combined table
   profile    data-quality checks and comparison with v2026.08
 
@@ -36,13 +40,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import json
 import logging
 import os
 import platform
-import re
 import subprocess
 import sys
 import time
@@ -57,7 +59,7 @@ from rop.runlog import finding, stage  # noqa: E402
 
 log = logging.getLogger("build_release")
 
-STAGES = ["inputs", "download", "raw", "ingest", "loinc6", "edges", "dedup",
+STAGES = ["inputs", "download", "raw", "normalize", "loinc6", "edges", "dedup",
           "boutique", "carryover", "merge", "relationships", "validate", "profile"]
 RAW_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde",
                "boutique"]
@@ -65,11 +67,8 @@ OPEN_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phen
 AUTO_DOWNLOAD = ["hpo", "mondo", "duo", "bids", "cdisc", "phenx"]
 # Athena vocabularies kept even though not standard (decided 2026-12-16).
 NONSTANDARD_VOCABS = {"NAACCR"}
-# Combined project file: Source tag -> collection file stem (ingest_boutique_cdes
-# names the collection after the file). Path-ND rows belong only to CARD-PathND.
+# Combined project file; its Source tags -> collections live in rop/normalize/boutique.py.
 COMBINED_FILE = "CARD_and_PathND_cdes.csv"
-SOURCE_TO_COLLECTION = {"Answer ALS": "Answer ALS", "NACC": "NACC", "BDR": "BDR",
-                        "ASAP": "ASAP", "BDSA": "BDSA", "PARTS": "PART", "SEA-AD": "SEA-AD"}
 AMP_AUTHORITY = "AMP (SysBio FAIRplex)"
 # Open sources that may be carried over from the previous release when their
 # parser cannot read the current download (parser name -> source_authority).
@@ -184,24 +183,19 @@ def st_download(a, rd: Path, rec: dict) -> None:
     st_inputs(a, rd, {})
 
 
-def _ingest_fn(name: str, a):
-    from rop.ingest import athena, bids, cdisc, dicom, duo, hpo, mondo, ninds_cde, phenx
-    fns = {
-        "athena": lambda: athena.ingest_athena(sources_dir=a.sources_dir,
-                                               nonstandard_vocabs=NONSTANDARD_VOCABS),
-        "hpo": lambda: hpo.ingest_hpo(sources_dir=a.sources_dir),
-        "mondo": lambda: mondo.ingest_mondo(sources_dir=a.sources_dir),
-        "duo": lambda: duo.ingest_duo(sources_dir=a.sources_dir),
-        "dicom": lambda: dicom.ingest_dicom(),
-        "bids": lambda: bids.ingest_bids(sources_dir=a.sources_dir),
-        "cdisc": lambda: cdisc.ingest_cdisc(sources_dir=a.sources_dir),
-        "phenx": lambda: phenx.ingest_phenx(sources_dir=a.sources_dir),
-        "ninds_cde": lambda: ninds_cde.ingest_ninds_cde(sources_dir=a.sources_dir),
-    }
-    return fns[name]
+def _normalize_fn(name: str, a, rd: Path):
+    """Elements of one open source, normalized from its raw snapshot (rop/normalize/<source>.py)."""
+    import importlib
+    snaps = json.loads((rd / "raw_snapshots.json").read_text())
+    raw_dir = Path(snaps[name]["dir"])
+    mod = importlib.import_module(f"rop.normalize.{name}")
+    kw = {"nonstandard_vocabs": NONSTANDARD_VOCABS} if name == "athena" else {}
+    log.info("normalize %s from raw snapshot %s", name, snaps[name]["snapshot"])
+    return lambda: mod.normalize(raw_dir, **kw)
 
 
-def st_ingest(a, rd: Path, rec: dict) -> None:
+def st_normalize(a, rd: Path, rec: dict) -> None:
+    """Open-source elements from the raw layer: one staging table per source."""
     import pyarrow as pa
     import pyarrow.parquet as pq
     staging = rd / "staging"
@@ -211,18 +205,18 @@ def st_ingest(a, rd: Path, rec: dict) -> None:
         out = staging / f"{name}.parquet"
         if a.resume and out.exists():
             counts[name] = pq.read_metadata(out).num_rows
-            log.info("ingest %s: exists (%d rows), skipped", name, counts[name])
+            log.info("normalize %s: exists (%d rows), skipped", name, counts[name])
             continue
-        log.info("ingest %s -> %s", name, out)
+        log.info("normalize %s -> %s", name, out)
         t0 = time.time()
         before_skips = dict(runlog.SKIP_COUNTS)
         tables, chunk, n = [], [], 0
         try:
-            elements = list(_ingest_fn(name, a)()) if name in CARRY_OVER_IF_MISSING else _ingest_fn(name, a)()
+            elements = list(_normalize_fn(name, a, rd)()) if name in CARRY_OVER_IF_MISSING else _normalize_fn(name, a, rd)()
         except FileNotFoundError as exc:
             if name not in CARRY_OVER_IF_MISSING:
                 raise
-            finding("ingest", name, "warn", "cannot parse current download; will carry over from "
+            finding("normalize", name, "warn", "cannot parse current download; will carry over from "
                     "previous release", error=str(exc))
             (rd / "staging_collections").mkdir(exist_ok=True)
             (rd / "staging_collections" / f"carry_{name}.flag").write_text(str(exc))
@@ -237,19 +231,19 @@ def st_ingest(a, rd: Path, rec: dict) -> None:
         if chunk:
             tables.append(pa.Table.from_pylist(chunk))
         if not tables:
-            finding("ingest", name, "error", "source produced no rows")
+            finding("normalize", name, "error", "source produced no rows")
             raise RuntimeError(f"{name}: no rows")
         table = pa.concat_tables(tables, promote_options="default")
         pq.write_table(table, out)
         skips = {f"{s}:{r}": c - before_skips.get((s, r), 0)
                  for (s, r), c in runlog.SKIP_COUNTS.items() if c - before_skips.get((s, r), 0)}
         counts[name] = n
-        log.info("ingest %s: %d rows in %.1fs; skipped %s", name, n, time.time() - t0, skips or "none")
+        log.info("normalize %s: %d rows in %.1fs; skipped %s", name, n, time.time() - t0, skips or "none")
         rec.setdefault("skips", {})[name] = skips
     rec["rows"] = counts
     rec["events"] = {f"{w}:{e}": c for (w, e), c in runlog.EVENT_COUNTS.items()}
     for (w, e), c in runlog.EVENT_COUNTS.items():
-        finding("ingest", e, "warn", f"{c} values changed by {w}", where=w, count=c)
+        finding("normalize", e, "warn", f"{c} values changed by {w}", where=w, count=c)
 
 
 def st_loinc6(a, rd: Path, rec: dict) -> None:
@@ -281,49 +275,26 @@ def st_dedup(a, rd: Path, rec: dict) -> None:
 
 
 def st_boutique(a, rd: Path, rec: dict) -> None:
-    src = a.sources_dir / "boutique"
-    work = rd / "boutique_input"
-    work.mkdir(exist_ok=True)
-    for f in work.glob("*.csv"):
-        f.unlink()
-    split_counts = {}
-    for f in sorted(src.glob("*.csv")):
-        (work / f.name).write_bytes(f.read_bytes())
-        log.info("boutique input %s (%d bytes, sha256 %s)", f.name, f.stat().st_size, sha256(f)[:16])
-    combined = src / COMBINED_FILE
-    if combined.exists():
-        csv.field_size_limit(10 * 1024 * 1024)
-        with combined.open(encoding="utf-8", errors="replace", newline="") as h:
-            r = csv.DictReader(h)
-            fields, rows = r.fieldnames, list(r)
-        unknown = set()
-        out_rows: dict[str, list] = {c: [] for c in SOURCE_TO_COLLECTION.values()}
-        for row in rows:
-            tags = [t.strip() for t in (row.get("Source") or "").split("|") if t.strip()]
-            for t in tags:
-                if t in SOURCE_TO_COLLECTION:
-                    out_rows[SOURCE_TO_COLLECTION[t]].append(row)
-                elif t != "Path-ND":
-                    unknown.add(t)
-        if unknown:
-            finding("boutique", "source_tags", "warn", "Source tags with no collection", tags=sorted(unknown))
-        for coll, rs in out_rows.items():
-            p = work / f"{coll}_cdes.csv"
-            with p.open("w", encoding="utf-8", newline="") as h:
-                w = csv.DictWriter(h, fieldnames=fields)
-                w.writeheader()
-                w.writerows(rs)
-            split_counts[coll] = len(rs)
-        log.info("split %s (%d rows) by Source: %s", COMBINED_FILE, len(rows), split_counts)
-    else:
+    """Project collections, normalized from the boutique raw snapshot (rop/normalize/boutique.py)."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    from ingest_boutique_cdes import write_parquet
+    from rop.normalize import boutique
+    snap = json.loads((rd / "raw_snapshots.json").read_text())["boutique"]
+    raw_dir = Path(snap["dir"])
+    log.info("normalize boutique from raw snapshot %s", snap["snapshot"])
+    by_stem, unknown = boutique.collections(raw_dir)
+    if boutique.COMBINED_TABLE not in by_stem:
         finding("boutique", "combined_file", "error", f"{COMBINED_FILE} missing")
-    rec["split"] = split_counts
+    if unknown:
+        finding("boutique", "source_tags", "warn", "Source tags with no collection", tags=sorted(unknown))
+    rec["split"] = {stem: len(rows) for stem, rows in sorted(by_stem.items())}
+    log.info("boutique rows per collection file: %s", rec["split"])
+    elements = list(boutique.normalize(raw_dir))
     out = rd / "staging_collections" / "boutique_cdes.parquet"
     out.parent.mkdir(exist_ok=True)
-    runlog.run_logged([PY, str(REPO / "scripts/ingest_boutique_cdes.py"),
-                       "--input", str(work), "--output", str(out)], "ingest_boutique_cdes", cwd=REPO)
-    import pyarrow.parquet as pq
-    rec["rows"] = pq.read_metadata(out).num_rows
+    write_parquet(elements, out)
+    rec["rows"] = len(elements)
+    log.info("boutique: %d rows -> %s", len(elements), out)
 
 
 def st_carryover(a, rd: Path, rec: dict) -> None:
