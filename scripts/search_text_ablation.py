@@ -64,8 +64,12 @@ def load(elements: str) -> pd.DataFrame:
         FROM read_parquet('{elements}', file_row_number = true) ORDER BY file_row_number""").df()
 
 
-def pairs(df: pd.DataFrame) -> pd.DataFrame:
-    """Edges (a, b, set) between equivalent elements of different authorities."""
+def pairs(df: pd.DataFrame, hp_umls: str | None = None) -> pd.DataFrame:
+    """Edges (a, b, set) between equivalent elements of different authorities.
+
+    hp_umls: Monarch's HP<->UMLS SSSOM mappings (raw layer, mappings.parquet).
+    HPO releases after v2026.08 no longer carry UMLS xrefs in hp.obo; with this
+    file the HPO side of the umls set comes from the mapping set instead."""
     edges = []
     c = df.dropna(subset=["canonical_concept_id"])
     for _, g in c.groupby("canonical_concept_id"):
@@ -73,6 +77,14 @@ def pairs(df: pd.DataFrame) -> pd.DataFrame:
             r = g[["row_idx", "authority"]].to_numpy()
             edges += [(a, b, "amp-omop") for a, x in r for b, y in r if a < b and x != y]
     x = df[["row_idx", "authority", "xrefs"]].explode("xrefs").dropna(subset=["xrefs"])
+    if hp_umls:
+        m = pd.read_parquet(hp_umls, columns=["subject_id", "object_id"]).dropna()
+        hp_rows = df[df.authority == "HPO"].set_index("source_code").row_idx
+        m = m[m.object_id.isin(hp_rows.index)]
+        extra = pd.DataFrame({"row_idx": hp_rows[m.object_id].to_numpy(), "authority": "HPO",
+                              "xrefs": "UMLS:" + m.subject_id.str.split(":", n=1).str[1].to_numpy()})
+        x = pd.concat([x[~((x.authority == "HPO") & x.xrefs.str.startswith("UMLS:"))], extra],
+                      ignore_index=True)
     x[["pfx", "code"]] = x.xrefs.str.split(":", n=1, expand=True)
     hpo = df[df.authority == "HPO"].set_index("source_code").row_idx
     m = x[(x.authority == "Mondo") & (x.pfx == "HP")]
@@ -298,6 +310,8 @@ def main() -> None:
     p.add_argument("--out", required=True)
     p.add_argument("--recipes", nargs="+", default=list(RECIPES))
     p.add_argument("--omop-distractors", type=int, default=50_000)
+    p.add_argument("--hp-umls", default=None,
+                   help="raw-layer HP<->UMLS mappings.parquet (HPO's UMLS xrefs moved out of hp.obo)")
     p.add_argument("--device", default="cuda")
     p.add_argument("--no-mixing", action="store_true",
                    help="skip the topic step; the sample vectors are saved for --mixing-only")
@@ -325,7 +339,7 @@ def main() -> None:
         return
 
     df = load(a.elements)
-    e = pairs(df)
+    e = pairs(df, a.hp_umls)
     e.to_parquet(out / "pairs.parquet", index=False)
     log(f"{len(e):,} equivalence pairs: {e.groupby(['set', 'split']).size().to_dict()}")
     sample = np.sort(pd.read_parquet(a.sample, columns=["row_idx"]).row_idx.to_numpy())
