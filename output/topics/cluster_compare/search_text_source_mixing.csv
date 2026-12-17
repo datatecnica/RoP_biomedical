@@ -1,0 +1,9 @@
+method,run,clusters,noise,ami_with_source,elems_in_1source,elems_in_95pct_1source,median_sources,project_in_mixed,project_clusters_pure
+umap10d-dpmm,"SapBERT, released text",216,0.0,0.562,0.226,0.744,2.0,0.263,0.156
+umap10d-dpmm,"SapBERT, clean text",280,0.0,0.348,0.063,0.233,4.0,0.928,0.038
+umap10d-dpmm,"BioLORD, released text",231,0.0,0.39,0.051,0.272,5.0,0.942,0.009
+umap10d-dpmm,"BioLORD, clean text",246,0.0,0.33,0.054,0.167,4.0,0.978,0.01
+umap-hdbscan,"SapBERT, released text",130,0.192,0.61,0.256,0.555,2.0,0.303,0.073
+umap-hdbscan,"SapBERT, clean text",183,0.404,0.4,0.059,0.315,5.0,0.634,0.0
+umap-hdbscan,"BioLORD, released text",183,0.28,0.433,0.07,0.381,4.0,0.844,0.0
+umap-hdbscan,"BioLORD, clean text",185,0.277,0.365,0.065,0.231,4.0,0.942,0.0
