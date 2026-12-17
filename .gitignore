@@ -102,3 +102,6 @@ runs/
 logs/
 # raw layer snapshots (rop/raw.py); Athena tables must not be redistributed
 data/raw/
+
+# Run-specific search-text ablation outputs (numbers are in docs/releases_reports/)
+output/search_text_ablation/v2026.12-*/
