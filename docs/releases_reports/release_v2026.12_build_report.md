@@ -2,8 +2,9 @@
 
 Status: **private draft, not published.** Sections 1–6 describe the first
 logged build (run2); section 7 the rebuild after the review fixes (run4);
-section 8 the build from the raw layer (run6, the current release candidate);
-section 9 the embedding evaluation of run6. Built 2026-12-16/17 on branch
+section 8 the build from the raw layer (run6); section 9 the embedding
+evaluation of run6; section 10 the code-review fixes (run7) and the V8
+embedding (run7, the current release candidate). Built 2026-12-16/17 on branch
 `release/v2026.12-pipeline`. Logs: `logs/v2026.12/run2/` (local stages) and
 `/work/v2026.12/logs/run2/gpu/` on HSRN (GPU stages; pod clock is UTC, one
 hour behind CET).
@@ -25,7 +26,7 @@ hour behind CET).
 | relationships | relationships as each source states them, both ends RoP elements | `rop/normalize/relationships.py` |
 | validate | element rules over every row | `rop/validate.py` |
 | profile | data-quality checks, comparison with v2026.08 | `scripts/build_release.py` |
-| embed + index | clean search_text, SapBERT, IVF4096 (GPU) | `scripts/figure3_embedding_summary.py reembed`, `rop/embed.py` |
+| embed + index | search_text (V8 two-view since run7; V1 clean before), SapBERT, IVF4096 (GPU) | `scripts/embed_two_view.py` (V8) or `scripts/figure3_embedding_summary.py reembed` (V1), `rop/embed.py` |
 | package | files, SHA-256, manifest | `scripts/package_release.py` |
 
 Run with `scripts/build_release.py --version 2026.12` (local) and
@@ -218,6 +219,65 @@ Topic clusters (UMAP + HDBSCAN, V1): 183 → 198 clusters, AMI with source
 the embedding space as it was: 85% of sampled elements have byte-identical
 search text. The gain is the search text recipe (V0 → V1 → V8).
 
-Open: V8 for the release (better on every pair set, twice the encoding);
-redistribution of the Athena vocabularies and of UMLS identifiers in Mondo
-cross-references; the decisions listed in section 7.
+Open: V8 for the release (better on every pair set, twice the encoding;
+built in section 10); redistribution of the Athena vocabularies and of UMLS
+identifiers in Mondo cross-references; the decisions listed in section 7.
+
+## 10. Code-review fixes (run7) and the V8 embedding
+
+A review of PR #4 found eight problems, none of which touched run6's inputs
+(commit fb11639):
+
+| Problem | Fix |
+|---|---|
+| A cached-clone check ran `git rev-parse` in folders without their own `.git`, recording rop_build's commit | the folder must have its own `.git` |
+| One invalid project row stopped the boutique stage; CSVs decoded strictly | invalid rows skipped and counted (`validation_error`); every CSV decoded line by line (UTF-8, cp1252, Latin-1) with a warning |
+| Raw CSV reader kept Python's 131,072-character cell limit | no limit |
+| PhenX CSVs placed directly in `phenx/` were not snapshotted | same file list as the parser |
+| A missing DUO stopped the raw stage before the carry-over | raw stage skips it; normalize carries it over |
+| OBO values with two tokens read as relation + target (`xref: MEDDRA:10022016 "Inguinal hernia"`) | only `relationship` and `intersection_of` carry a relation; quoted labels dropped |
+| PhenX file parser and raw normalizer took different answer cells | same cells |
+| Athena six-axis map compared `vocabulary_id` untrimmed | trimmed |
+
+`READER_VERSION` 2. Run7 (full local build, all stages ok, 0 error findings)
+matches run6: elements identical apart from the build date
+(`source_retrieved_date`, and the date in git sources' `source_version`);
+relationships identical apart from the raw snapshot id (the quoted-label
+xrefs point to vocabularies outside RoP, so no row changes).
+
+**V8 embedding** (commit ab8eaba): each element is encoded as "name; up to 3
+synonyms" (none for project rows) and, when it says something else, as its
+description; the two L2-normalised vectors are averaged and renormalised
+(`rop.embed.two_view_texts`, `encode_two_view`; `scripts/embed_two_view.py`;
+`build_release_gpu.py --search-text two_view`). One vector per element, as
+before; 464,883 elements get a description vector. The vectors equal the
+ablation's V8 (cosine ≥ 0.9999999 on a sample). On the A100: encoding 786 s,
+IVF4096 index 144 s (cells trained on the GPU).
+
+Exact search over all 1,371,406 elements, held-out test pairs (2,326 queries):
+
+| Pairs | V1 (run6 bundle) | V8 (run7 bundle) |
+|---|---|---|
+| all, recall@1 | 0.414 | 0.518 |
+| all, recall@10 | 0.786 | 0.846 |
+| UMLS (HPO–Mondo) | 0.868 | 0.923 |
+| Mondo–HPO | 0.750 | 0.833 |
+| NCIt–CDISC | 0.521 | 0.604 |
+| AMP–OMOP | 0.146 | 0.232 |
+
+Free-text queries (IVF, nprobe 32): "Parkinson disease", "systolic blood
+pressure", "MoCA total score", "APOE genotype", "current smoker" and "age at
+onset of motor symptoms" give the same top 3 with both, except that V8 ranks
+the OMOP APOE gene-variant measurement third for "APOE genotype" (V1: a NACC
+field). Packaging checks passed (unit-length vectors; index holds every
+element).
+
+Bundle `rop_v2026.12_run7_v8` on HSRN (8.4 GB): elements.parquet `be8593a7…`,
+embeddings.npy `9ec87acd…`, embeddings.faiss `7f2c3fe9…`,
+relationships.parquet `5498b9b7…`; the manifest records the search text.
+Logs: `logs/v2026.12/run7/` (local stages) and `logs/v2026.12/run7/gpu/`.
+The run2 and run4 bundles and run folders were removed from the PVC (logs
+kept); run6 (V1) and run7 (V8) remain.
+
+Open: confirm V8 (run7) for the release; where to publish the draft for
+review (earlier releases are public on Hugging Face, `DataTecnica/RoP_biomedical`).
