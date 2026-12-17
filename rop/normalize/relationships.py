@@ -67,20 +67,24 @@ def build(elements: Path, raw: dict[str, Path], out: Path) -> dict:
         if name not in raw:
             continue
         d, key = snap(name)
-        # value: '<target> {annotations} ! comment' (is_a, xref) or
+        # value: '<target> {annotations} ! comment' (is_a, xref, union_of,
+        #        disjoint_from, equivalent_to; an xref may add a quoted label:
+        #        'MEDDRA:10022016 "Inguinal hernia"'), or
         #        '<relation> <target> {annotations} ! comment' ('relationship', and
-        #        relational 'intersection_of'). The clause before any {annotations}
-        #        or ! comment has one token (target) or two (relation, target).
+        #        relational 'intersection_of'). Only those two tags take a relation;
+        #        for the others the target is the first token.
         con.execute(f"""CREATE OR REPLACE TABLE obo_{name} AS
           WITH l AS (
             SELECT id, tag, _row, value,
-                   string_split(trim(regexp_replace(regexp_replace(value, '\\{{.*\\}}', ''), '\\s!.*$', '')), ' ') AS tok
+                   string_split(trim(regexp_replace(regexp_replace(regexp_replace(value, '\\{{.*\\}}', ''),
+                                                                 '\\s!.*$', ''), '\\s*"[^"]*"', '', 'g')), ' ') AS tok
             FROM read_parquet('{d}/obo_lines.parquet')
             WHERE stanza = 'Term' AND tag IN ('is_a', 'xref', 'relationship', 'intersection_of',
                                               'union_of', 'disjoint_from', 'equivalent_to'))
           SELECT id AS subject, tag, _row,
-                 CASE WHEN len(tok) >= 2 THEN tok[1] END AS qualifier,
-                 CASE WHEN len(tok) >= 2 THEN tok[2] ELSE tok[1] END AS target,
+                 CASE WHEN tag IN ('relationship', 'intersection_of') AND len(tok) >= 2 THEN tok[1] END AS qualifier,
+                 CASE WHEN tag IN ('relationship', 'intersection_of') AND len(tok) >= 2 THEN tok[2] ELSE tok[1] END
+                   AS target,
                  nullif(regexp_extract(value, '(\\{{.*\\}})', 1), '') AS annotations
           FROM l""")
         parts.append(f"""

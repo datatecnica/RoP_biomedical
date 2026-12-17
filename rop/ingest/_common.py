@@ -180,10 +180,14 @@ def git_clone(
 
     dest = Path(dest)
     if dest.exists() and not overwrite:
-        try:
-            head = _git_head_sha(dest)
-        except subprocess.CalledProcessError:
-            head = ""
+        # dest must be a repository of its own: without dest/.git, `git -C dest`
+        # would find an enclosing repository (rop_build) and report its HEAD.
+        head = ""
+        if (dest / ".git").exists():
+            try:
+                head = _git_head_sha(dest)
+            except subprocess.CalledProcessError:
+                pass
         if not head or not any(f for f in dest.iterdir() if f.name != ".git"):
             raise RuntimeError(f"{dest} exists but is not a complete git clone; delete it and retry")
         logger.info("git clone %s: using existing clone %s at %s", repo_url, dest, head)

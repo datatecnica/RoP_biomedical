@@ -76,21 +76,26 @@ def normalize_row(row: dict, collection_name: str) -> dict | None:
         "value_mapping": row.get("value_mapping", ""),
     }
     alt = "|".join(t.strip() for t in (row.get("AlternateItemNames") or "").split("|") if t.strip())
-    el = RoPElement(
-        item=item[:255],
-        description=description or f"{item} ({collection})",
-        item_type=ITEM_TYPES.get(item_type.lower()),
-        cardinality="multiple" if item_type.lower() == "array" else "single",
-        alternate_names=alt or None,
-        priority=(row.get("Priority") or "").strip() or None,
-        source_authority="DataTecnica-boutique",
-        source_code=item,
-        source_version="2026.05",
-        source_retrieved_date="2026-05-04",
-        member_of_collections=[collection_name],
-        curation_status="expert-curated",
-        metadata_={k: v for k, v in metadata.items() if v},
-    )
+    try:
+        el = RoPElement(
+            item=item[:255],
+            description=description or f"{item} ({collection})",
+            item_type=ITEM_TYPES.get(item_type.lower()),
+            cardinality="multiple" if item_type.lower() == "array" else "single",
+            alternate_names=alt or None,
+            priority=(row.get("Priority") or "").strip() or None,
+            source_authority="DataTecnica-boutique",
+            source_code=item,
+            source_version="2026.05",
+            source_retrieved_date="2026-05-04",
+            member_of_collections=[collection_name],
+            curation_status="expert-curated",
+            metadata_={k: v for k, v in metadata.items() if v},
+        )
+    except Exception as exc:  # one bad row must not stop the build; it is counted
+        logger.warning("Skipped project row %s (%s): %s", item, collection_name, exc)
+        note_skip("DataTecnica-boutique", "validation_error", item)
+        return None
     return el.model_dump(mode="json")
 
 

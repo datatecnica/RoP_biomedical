@@ -146,7 +146,7 @@ def six_axis_from_raw(raw_dir: Path) -> dict[int, dict[str, str]]:
     import pyarrow.compute as pc
     import pyarrow.parquet as pq
     c = pq.read_table(Path(raw_dir) / "concept.parquet", columns=["concept_id", "concept_name", "vocabulary_id"])
-    c = c.filter(pc.equal(c["vocabulary_id"], "LOINC"))
+    c = c.filter(pc.equal(pc.utf8_trim_whitespace(c["vocabulary_id"]), "LOINC"))  # as the file version strips
     loinc_names = {}
     for cid, name in zip(c["concept_id"].to_pylist(), c["concept_name"].to_pylist()):
         try:

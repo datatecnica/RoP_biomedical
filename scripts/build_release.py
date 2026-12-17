@@ -134,7 +134,15 @@ def st_raw(a, rd: Path, rec: dict) -> None:
     from rop.raw import write_snapshot
     snaps = {}
     for src in RAW_SOURCES:
-        d = write_snapshot(src, a.sources_dir, a.raw_dir)
+        try:
+            d = write_snapshot(src, a.sources_dir, a.raw_dir)
+        except FileNotFoundError as exc:
+            if src not in CARRY_OVER_IF_MISSING:
+                raise
+            # No snapshot: the normalize stage then flags the source for carry-over.
+            finding("raw", src, "warn", "source files not found; will carry over from previous release",
+                    error=str(exc))
+            continue
         m = json.loads((d / "raw_manifest.json").read_text())
         snaps[src] = {"dir": str(d), "snapshot": m["snapshot"],
                       "tables": {k: v["rows"] for k, v in m["tables"].items()}}
@@ -191,6 +199,8 @@ def _normalize_fn(name: str, a, rd: Path):
     """Elements of one open source, normalized from its raw snapshot (rop/normalize/<source>.py)."""
     import importlib
     snaps = json.loads((rd / "raw_snapshots.json").read_text())
+    if name not in snaps:  # the raw stage found no files (CARRY_OVER_IF_MISSING sources)
+        raise FileNotFoundError(f"no raw snapshot of {name} in this run")
     raw_dir = Path(snaps[name]["dir"])
     mod = importlib.import_module(f"rop.normalize.{name}")
     kw = {"nonstandard_vocabs": NONSTANDARD_VOCABS} if name == "athena" else {}

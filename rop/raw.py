@@ -40,6 +40,7 @@ import hashlib
 import io
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -48,7 +49,7 @@ import pyarrow.parquet as pq
 
 logger = logging.getLogger(__name__)
 
-READER_VERSION = "1"
+READER_VERSION = "2"  # 2: CSVs decoded line by line, no cell size limit, PhenX top-level files
 DEFAULT_RAW_ROOT = Path("data/raw")
 
 
@@ -113,6 +114,7 @@ def _write_rows(rows: Iterable[dict], path: Path, columns: list[str] | None = No
 def _csv_records(text: str, path: Path, delimiter: str = ",") -> Iterable[dict]:
     """CSV records as published. Header cells that are empty become
     _unnamed_<column number>; cells beyond the header become _extra_<n>."""
+    csv.field_size_limit(sys.maxsize)  # Python's default (131,072 characters) is below some published cells
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
     header = next(reader, None) or []
     names = [h if h.strip() else f"_unnamed_{i + 1}" for i, h in enumerate(header)]
@@ -151,16 +153,16 @@ def _athena(src: Path):
 
 
 def _single_csv(files: list[Path], table: str, delimiter: str = ",", mixed: bool = False):
+    """mixed: PhenX files mix encodings by design, so non-UTF-8 lines are only
+    logged at debug level. Every other CSV is decoded the same way (a stray
+    cp1252 byte must neither stop the build nor become U+FFFD), with a warning."""
     def w(out: Path) -> int:
         recs = []
         for f in files:
-            raw = f.read_bytes()
-            if mixed:
-                text, counts = decode_mixed(raw)
-                if set(counts) - {"utf-8"}:
-                    logger.debug("%s decoded with %s", f.name, counts)
-            else:
-                text = raw.decode("utf-8-sig")
+            text, counts = decode_mixed(f.read_bytes())
+            other = {k: v for k, v in counts.items() if k not in ("utf-8", "byte_order_mark")}
+            if other:
+                (logger.debug if mixed else logger.warning)("%s: lines not in UTF-8, decoded as %s", f.name, other)
             recs.extend(_csv_records(text, f, delimiter))
         return _write_rows(recs, out)
     return files, {table: w}
@@ -303,12 +305,12 @@ def readers(sources_dir: Path) -> dict[str, Callable[[], tuple[list[Path], dict]
     from rop.ingest.hp_umls import find_hp_umls_file
     from rop.ingest.mondo import find_mondo_obo
     from rop.ingest.ninds_cde import find_ninds_csvs
+    from rop.ingest.phenx import find_phenx_csvs
     s = Path(sources_dir)
     return {
         "athena": lambda: _athena(s / "athena"),
         "ninds_cde": lambda: _single_csv(find_ninds_csvs(s), "cde_details"),
-        "phenx": lambda: _single_csv(sorted((s / "phenx" / "extracted").rglob("*.csv")), "variables",
-                                     mixed=True),
+        "phenx": lambda: _single_csv(sorted(find_phenx_csvs(s)), "variables", mixed=True),
         "cdisc": lambda: _single_csv([s / "cdisc" / "SDTM_Terminology.txt"], "sdtm_terminology",
                                      delimiter="\t"),
         "hpo": lambda: _obo(find_hpo_obo(s)),

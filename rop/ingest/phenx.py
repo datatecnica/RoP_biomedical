@@ -69,9 +69,10 @@ def _decode_mixed(raw: bytes, path: Path) -> str:
 
 
 def _read_phenx_csv(path: Path) -> Iterator[dict]:
-    """Rows as dicts of the named columns, plus _ANSWERS: every non-empty cell
-    from the VALUES column to the end of the row (csv.DictReader would keep only
-    the last of the unnamed columns)."""
+    """Rows as dicts of the named columns, plus _ANSWERS: the VALUES cell and
+    every non-empty cell of an unnamed column or beyond the header, in column
+    order (csv.DictReader would keep only the last of the unnamed columns).
+    Same cells as rop.normalize.phenx.raw_answers reads from the raw layer."""
     import io
     rows = csv.reader(io.StringIO(_decode_mixed(path.read_bytes(), path)))
     header = next(rows, None)
@@ -81,7 +82,9 @@ def _read_phenx_csv(path: Path) -> Iterator[dict]:
     for r in rows:
         d = {h: (r[i] if i < len(r) else None) for i, h in enumerate(header) if h}
         if vi is not None:
-            d[_ANSWERS] = [x.strip() for x in r[vi:] if x and x.strip()]
+            cells = [r[vi] if vi < len(r) else None]
+            cells += [x for i, x in enumerate(r) if i != vi and (i >= len(header) or not header[i].strip())]
+            d[_ANSWERS] = [x.strip() for x in cells if x and x.strip()]
         yield d
 
 # Direct URL for the bulk DD_CSV ZIP. PhenX publishes this without

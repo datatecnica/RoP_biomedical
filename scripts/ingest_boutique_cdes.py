@@ -36,7 +36,7 @@ def parse_boutique_csv(filepath: Path) -> list[dict]:
     logger.info("Parsing %s (collection: %s)", filepath.name, collection_name)
 
     rows, skipped = [], 0
-    with open(filepath, 'r', encoding='utf-8-sig', newline='') as f:
+    with open(filepath, 'r', encoding='utf-8-sig', errors='replace', newline='') as f:
         csv.field_size_limit(10 * 1024 * 1024)
         reader = csv.DictReader(f)
 
