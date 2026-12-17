@@ -9,6 +9,7 @@ and findings.jsonl beside it.
   embed    figure3_embedding_summary.py reembed: clean search_text
            (rop.embed.clean_search_text), SapBERT, mean pooling, 512 tokens,
            L2-normalised; IVF4096,Flat inner-product index, cells trained on GPU
+           With --search-text two_view: scripts/embed_two_view.py (V8), same output
   package  scripts/package_release.py: copies, checksums, manifest
 
 Usage:
@@ -41,6 +42,9 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--stages", default="embed,package")
     ap.add_argument("--batch", type=int, default=512)
+    ap.add_argument("--search-text", choices=["clean", "two_view"], default="clean",
+                    help="clean: one text per element (V1); two_view: name+synonyms and description "
+                         "encoded separately and averaged (V8, scripts/embed_two_view.py)")
     a = ap.parse_args()
     gpu_log = a.log_dir / "gpu"
     runlog.setup(gpu_log)
@@ -49,7 +53,15 @@ def main() -> None:
     log.info("torch %s, cuda %s, device %s", torch.__version__, torch.cuda.is_available(),
              torch.cuda.get_device_name(0) if torch.cuda.is_available() else "-")
 
-    if "embed" in stages:
+    if "embed" in stages and a.search_text == "two_view":
+        with stage("embed") as rec:
+            runlog.run_logged([sys.executable, str(REPO / "scripts/embed_two_view.py"),
+                               "--elements", str(a.run_dir / "elements.parquet"), "--out", str(a.vectors_dir),
+                               "--device", "cuda", "--index-device", "cuda", "--batch", str(a.batch),
+                               "--log-every", "50000"], "embed_two_view", cwd=REPO)
+            rec["vectors_dir"] = str(a.vectors_dir)
+            rec["search_text"] = "two_view"
+    elif "embed" in stages:
         with stage("embed") as rec:
             argv = ["figure3_embedding_summary.py", "reembed",
                     "--elements", str(a.run_dir / "elements.parquet"), "--out", str(a.vectors_dir),

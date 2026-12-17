@@ -145,7 +145,8 @@ def main() -> None:
                 "code_commit": summary.get("code_commit"),
                 "code_dirty": summary.get("code_dirty"),
                 "run_id": summary.get("run_id"),
-                "search_text": ("clean: name; up to 3 synonyms (none for project rows); "
+                "search_text": reembed.get("search_text") or
+                               ("clean: name; up to 3 synonyms (none for project rows); "
                                 "description. No source names or codes (rop.embed.clean_search_text)"),
                 "encoding": "mean pooling, 512-token truncation, L2-normalised, float32",
                 "athena_nonstandard_vocabularies_kept": ["NAACCR"],

@@ -146,6 +146,52 @@ def clean_search_text(
     return head or desc or item
 
 
+def two_view_texts(
+    item: str | None,
+    description: str | None,
+    alternate_names: str | None = None,
+    max_synonyms: int = 3,
+) -> tuple[str, str]:
+    """The two texts of the two-view search text (V8 in the search-text ablation).
+
+    First: "name; synonym; synonym" as in clean_search_text, or the
+    description when there is no usable name. Second: the description, only
+    when there is a name and the description says something else ("" if not).
+    encode_two_view encodes both and averages them into one vector.
+    """
+    item, desc = _tidy(item), _tidy(description)
+    name = item if item and not _code_like(item) else ""
+    seen = {name.lower()}
+    out = [name] if name else []
+    for s in (alternate_names if isinstance(alternate_names, str) else "").split("|"):
+        s = _tidy(s)
+        if s and not _code_like(s) and s.lower() not in seen and len(out) < max_synonyms + 1:
+            seen.add(s.lower())
+            out.append(s)
+    head = "; ".join(out)
+    second = desc if head and desc and desc.lower() != head.lower() else ""
+    return head or desc or item, second
+
+
+def encode_two_view(
+    first: list[str],
+    second: list[str],
+    config: EmbeddingConfig | None = None,
+    log_every: int | None = None,
+) -> np.ndarray:
+    """One L2-normalised vector per element: the normalised encoding of `first`,
+    plus that of `second` where it is not empty, renormalised."""
+    config = config or EmbeddingConfig()
+    if not config.normalize:
+        raise ValueError("encode_two_view needs normalised encodings")
+    v = encode_texts([t or " " for t in first], config, log_every=log_every)
+    idx = np.array([i for i, t in enumerate(second) if t], dtype=np.int64)
+    if len(idx):
+        v[idx] += encode_texts([second[i] for i in idx], config, log_every=log_every)
+    v /= np.linalg.norm(v, axis=1, keepdims=True)
+    return v
+
+
 def train_ivf_centroids(
     vectors: np.ndarray,
     n_lists: int,
