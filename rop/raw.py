@@ -239,6 +239,29 @@ def _owl(owl_path: Path):
     return [owl_path], {"owl_triples": w}
 
 
+def _sssom(path: Path):
+    """SSSOM mapping set: the '#' metadata header (YAML) as lines, and the TSV rows
+    with the columns as published."""
+    def header(out: Path) -> int:
+        rows = []
+        with path.open(encoding="utf-8") as f:
+            for lineno, line in enumerate(f, start=1):
+                if not line.startswith("#"):
+                    break
+                rows.append({"line": line.rstrip("\n")[1:], "_source_file": path.name, "_row": lineno})
+        return _write_rows(rows, out, ["line", "_source_file", "_row"])
+
+    def mappings(out: Path) -> int:
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
+        skip = 0
+        while skip < len(lines) and lines[skip].startswith("#"):
+            skip += 1
+        # _row numbers data rows as for every CSV source (header excluded)
+        return _write_rows(_csv_records("".join(lines[skip:]), path, "\t"), out)
+    return [path], {"sssom_header": header, "mappings": mappings}
+
+
 def _dicom():
     def w(out: Path) -> int:
         import pydicom
@@ -277,6 +300,7 @@ def readers(sources_dir: Path) -> dict[str, Callable[[], tuple[list[Path], dict]
     from rop.ingest.bids import find_bids_schema_dir
     from rop.ingest.duo import find_duo_obo
     from rop.ingest.hpo import find_hpo_obo
+    from rop.ingest.hp_umls import find_hp_umls_file
     from rop.ingest.mondo import find_mondo_obo
     from rop.ingest.ninds_cde import find_ninds_csvs
     s = Path(sources_dir)
@@ -288,6 +312,7 @@ def readers(sources_dir: Path) -> dict[str, Callable[[], tuple[list[Path], dict]
         "cdisc": lambda: _single_csv([s / "cdisc" / "SDTM_Terminology.txt"], "sdtm_terminology",
                                      delimiter="\t"),
         "hpo": lambda: _obo(find_hpo_obo(s)),
+        "hp_umls": lambda: _sssom(find_hp_umls_file(s)),
         "mondo": lambda: _obo(find_mondo_obo(s)),
         "duo": lambda: (_owl if find_duo_obo(s).suffix == ".owl" else _obo)(find_duo_obo(s)),
         "dicom": _dicom,

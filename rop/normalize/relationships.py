@@ -91,6 +91,26 @@ def build(elements: Path, raw: dict[str, Path], out: Path) -> dict:
           WHERE subject IN (SELECT rop_id FROM el) AND target NOT IN (SELECT rop_id FROM el)
           GROUP BY 1 ORDER BY 2 DESC LIMIT 15""").fetchall())
 
+    if "hp_umls" in raw:
+        # SSSOM rows as published: subject_id, predicate_id, object_id; every other
+        # column of the row goes to annotations. CURIE prefixes are the file's own
+        # (umls:, HP:), so a row joins RoP only when both ends are RoP elements.
+        d, key = snap("hp_umls")
+        cols = [c for c in con.sql(f"SELECT * FROM read_parquet('{d}/mappings.parquet') LIMIT 0").columns
+                if c not in ("subject_id", "predicate_id", "object_id", "_source_file", "_row")]
+        ann = ("json_object(" + ", ".join(f"'{c}', \"{c}\"" for c in cols) + ")::VARCHAR") if cols else "NULL"
+        con.execute(f"""CREATE OR REPLACE TABLE sssom_hp_umls AS
+          SELECT subject_id, predicate_id, object_id, {ann} AS annotations, _row::INTEGER AS _row
+          FROM read_parquet('{d}/mappings.parquet')""")
+        parts.append(f"""
+          SELECT subject_id, predicate_id, NULL, object_id, annotations, 'Monarch HP-UMLS', '{key}', 'mappings', _row
+          FROM sssom_hp_umls WHERE subject_id IN (SELECT rop_id FROM el) AND object_id IN (SELECT rop_id FROM el)""")
+        report["hp_umls_unresolved"] = dict(con.execute("""
+          SELECT predicate_id || ' ' || split_part(subject_id, ':', 1) || ' -> ' || split_part(object_id, ':', 1),
+                 count(*) FROM sssom_hp_umls
+          WHERE NOT (subject_id IN (SELECT rop_id FROM el) AND object_id IN (SELECT rop_id FROM el))
+          GROUP BY 1 ORDER BY 2 DESC LIMIT 15""").fetchall())
+
     if "duo" in raw and (raw["duo"] / "owl_triples.parquet").exists():
         d, key = snap("duo")
         parts.append(f"""

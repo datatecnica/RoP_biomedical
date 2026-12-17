@@ -62,9 +62,11 @@ log = logging.getLogger("build_release")
 STAGES = ["inputs", "download", "raw", "normalize", "loinc6", "edges", "dedup",
           "boutique", "carryover", "merge", "relationships", "validate", "profile"]
 RAW_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde",
-               "boutique"]
+               "boutique", "hp_umls"]
 OPEN_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde"]
-AUTO_DOWNLOAD = ["hpo", "mondo", "duo", "bids", "cdisc", "phenx"]
+AUTO_DOWNLOAD = ["hpo", "mondo", "duo", "bids", "cdisc", "phenx", "hp_umls"]
+# hp_umls: Monarch's HP <-> UMLS mapping set (rop/ingest/hp_umls.py). Raw layer only:
+# no elements, no RoP relationships (UMLS is not in RoP), not in the bundle.
 # Athena vocabularies kept even though not standard (decided 2026-12-16).
 NONSTANDARD_VOCABS = {"NAACCR"}
 # Combined project file; its Source tags -> collections live in rop/normalize/boutique.py.
@@ -152,7 +154,7 @@ def st_relationships(a, rd: Path, rec: dict) -> None:
         log.info("relationships %s: %s", k, v)
     if rep["dangling"]:
         finding("relationships", "dangling", "error", f"{rep['dangling']} relationships point outside RoP")
-    for k in ("hpo_unresolved", "mondo_unresolved"):
+    for k in ("hpo_unresolved", "mondo_unresolved", "hp_umls_unresolved"):
         if rep.get(k):
             finding("relationships", k, "info", "published relationships whose target is not a RoP element "
                     "(kept in the raw layer only)", counts=rep[k])
@@ -163,8 +165,10 @@ def st_relationships(a, rd: Path, rec: dict) -> None:
 def st_download(a, rd: Path, rec: dict) -> None:
     from rop.ingest import SOURCES
     results = {}
+    import importlib
     for name in AUTO_DOWNLOAD:
-        fn = getattr(SOURCES[name], f"download_{name}")
+        mod = SOURCES[name] if name in SOURCES else importlib.import_module(f"rop.ingest.{name}")
+        fn = getattr(mod, f"download_{name}")
         t0 = time.time()
         try:
             r = fn(a.sources_dir)

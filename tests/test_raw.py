@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from rop.raw import _csv_records, _obo, decode_mixed
+from rop.raw import _csv_records, _obo, _sssom, decode_mixed
 
 
 def test_unnamed_and_duplicate_columns_are_kept():
@@ -39,3 +39,20 @@ def test_obo_lines_verbatim(tmp_path):
     assert xref["value"] == 'DOID:4 {source="MONDO:equivalentTo"} ! disease'
     assert xref["id"] == "MONDO:1" and xref["stanza"] == "Term"
     assert rows[0]["stanza"] == "header" and rows[0]["tag"] == "format-version"
+
+
+def test_sssom_header_and_rows_verbatim(tmp_path):
+    f = tmp_path / "m.sssom.tsv"
+    f.write_text("# curie_map:\n#   HP: http://purl.obolibrary.org/obo/HP_\n"
+                 "# license: https://w3id.org/sssom/license/unspecified\n"
+                 "subject_id\tobject_id\tpredicate_id\tmapping_justification\n"
+                 "umls:C0000727\tHP:0033400\toboinowl:hasDbXref\tsemapv:MappingChaining\n")
+    _, writers = _sssom(f)
+    assert writers["sssom_header"](tmp_path / "h.parquet") == 3
+    head = pq.read_table(tmp_path / "h.parquet").to_pylist()
+    assert head[2]["line"] == " license: https://w3id.org/sssom/license/unspecified"
+    assert writers["mappings"](tmp_path / "m.parquet") == 1
+    (row,) = pq.read_table(tmp_path / "m.parquet").to_pylist()
+    assert (row["subject_id"], row["object_id"], row["predicate_id"]) == \
+        ("umls:C0000727", "HP:0033400", "oboinowl:hasDbXref")
+    assert row["mapping_justification"] == "semapv:MappingChaining" and row["_row"] == "1"
