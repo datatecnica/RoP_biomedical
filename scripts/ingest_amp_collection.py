@@ -117,6 +117,16 @@ def parse_amp_csv(filepath: Path) -> list[dict]:
     return rows
 
 
+def check_rop_ids(elements: list[dict]) -> None:
+    """Stop when a rop_id is missing (no collection) or shared by two rows, as the merge stage does."""
+    from collections import Counter
+    missing = [e["source_code"] for e in elements if not e["rop_id"]]
+    dups = [(r, n) for r, n in Counter(e["rop_id"] for e in elements if e["rop_id"]).items() if n > 1]
+    if missing or dups:
+        raise SystemExit(f"rop_id: {len(missing)} rows without a collection (source_code {missing[:10]}), "
+                         f"{len(dups)} rop_ids shared by several rows ({dups[:10]})")
+
+
 def _parse_json_list(value: str) -> list[str]:
     """Parse JSON list string, return empty list on error."""
     if not value or value.strip() in ("", "[]"):
@@ -152,6 +162,7 @@ def main():
     # Parse CSV
     elements = parse_amp_csv(input_path)
     logger.info("Total AMP CDEs parsed: %d", len(elements))
+    check_rop_ids(elements)
 
     # Convert to PyArrow table
     # Match schema used by boutique and foundation bundles
