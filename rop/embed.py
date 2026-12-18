@@ -4,11 +4,12 @@ Wraps a sentence-transformer model to encode RoP element search_text into
 dense vectors, and builds a FAISS index over them for fast approximate
 nearest-neighbor retrieval.
 
-The reference model for v2026.04 is BioLORD-2023
-(FremyCompany/BioLORD-2023), a 110M-parameter sentence transformer trained
-for biomedical concept linking. Locked-in over alternatives (SapBERT,
-ClinicalBERT, MedCPT) Monday morning per docs/SPRINT_1.md, evaluated
-against the 300-pair eval set in tests/eval_set/.
+Releases use SapBERT (cambridgeltl/SapBERT-from-PubMedBERT-fulltext,
+DEFAULT_MODEL): PubMedBERT fine-tuned on UMLS synonyms, mean pooling,
+L2-normalised, 768-d. v2026.12 encodes each element as two texts
+(two_view_texts, encode_two_view) averaged into one vector. The FAISS index
+holds active elements only (build_faiss_index ids = row numbers).
+(The v2026.04 sprint plan named BioLORD-2023; the releases shipped SapBERT.)
 
 For domain-agnostic (non-biomedical) deployments, swap to a general-purpose
 model like sentence-transformers/all-MiniLM-L6-v2.
@@ -146,6 +147,52 @@ def clean_search_text(
     return head or desc or item
 
 
+def two_view_texts(
+    item: str | None,
+    description: str | None,
+    alternate_names: str | None = None,
+    max_synonyms: int = 3,
+) -> tuple[str, str]:
+    """The two texts of the two-view search text (V8 in the search-text ablation).
+
+    First: "name; synonym; synonym" as in clean_search_text, or the
+    description when there is no usable name. Second: the description, only
+    when there is a name and the description says something else ("" if not).
+    encode_two_view encodes both and averages them into one vector.
+    """
+    item, desc = _tidy(item), _tidy(description)
+    name = item if item and not _code_like(item) else ""
+    seen = {name.lower()}
+    out = [name] if name else []
+    for s in (alternate_names if isinstance(alternate_names, str) else "").split("|"):
+        s = _tidy(s)
+        if s and not _code_like(s) and s.lower() not in seen and len(out) < max_synonyms + 1:
+            seen.add(s.lower())
+            out.append(s)
+    head = "; ".join(out)
+    second = desc if head and desc and desc.lower() != head.lower() else ""
+    return head or desc or item, second
+
+
+def encode_two_view(
+    first: list[str],
+    second: list[str],
+    config: EmbeddingConfig | None = None,
+    log_every: int | None = None,
+) -> np.ndarray:
+    """One L2-normalised vector per element: the normalised encoding of `first`,
+    plus that of `second` where it is not empty, renormalised."""
+    config = config or EmbeddingConfig()
+    if not config.normalize:
+        raise ValueError("encode_two_view needs normalised encodings")
+    v = encode_texts([t or " " for t in first], config, log_every=log_every)
+    idx = np.array([i for i, t in enumerate(second) if t], dtype=np.int64)
+    if len(idx):
+        v[idx] += encode_texts([second[i] for i in idx], config, log_every=log_every)
+    v /= np.linalg.norm(v, axis=1, keepdims=True)
+    return v
+
+
 def train_ivf_centroids(
     vectors: np.ndarray,
     n_lists: int,
@@ -192,6 +239,7 @@ def build_faiss_index(
     use_ivf: bool = False,
     ivf_lists: int = 200,
     centroids: np.ndarray | None = None,
+    ids: np.ndarray | None = None,
 ) -> "faiss.Index":  # type: ignore[name-defined]
     """Build a FAISS index over a vector matrix.
 
@@ -199,6 +247,8 @@ def build_faiss_index(
     machine and gives exact results. Set use_ivf=True for larger collections
     where approximate search is acceptable. With centroids (e.g. from
     train_ivf_centroids) the IVF cells are taken as given instead of trained.
+    With ids (row numbers), only those rows are added, under their row number,
+    so search results still index elements.parquet directly.
     """
     import faiss
 
@@ -216,11 +266,18 @@ def build_faiss_index(
             quantizer.add(np.ascontiguousarray(centroids, dtype=np.float32))
             index.is_trained = True
         else:
-            index.train(vectors)
-        index.add(vectors)
+            index.train(vectors if ids is None else vectors[ids])
+        if ids is None:
+            index.add(vectors)
+        else:
+            index.add_with_ids(np.ascontiguousarray(vectors[ids]), ids.astype("int64"))
     else:
         index = faiss.IndexFlatIP(dim)
-        index.add(vectors)
+        if ids is None:
+            index.add(vectors)
+        else:
+            index = faiss.IndexIDMap(index)
+            index.add_with_ids(np.ascontiguousarray(vectors[ids]), ids.astype("int64"))
 
     return index
 

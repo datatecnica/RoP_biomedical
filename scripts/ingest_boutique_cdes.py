@@ -13,7 +13,7 @@ import csv
 import json
 import logging
 from pathlib import Path
-from uuid import uuid4
+import sys
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -22,77 +22,53 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelna
 logger = logging.getLogger("boutique")
 
 
-def extract_collection_name(filepath: Path) -> str:
-    """Extract collection name from filename (e.g., 'SEA-AD_cdes.csv' → 'SEA-AD')."""
-    name = filepath.stem  # Remove .csv
-    if name.endswith("_cdes") or name.endswith("_CDEs"):
-        name = name[:-5]  # Remove _cdes/_CDEs suffix
-    # Handle special cases
-    if "Answer ALS" in name:
-        name = "Answer-ALS"
-    elif "CARD_and_PathND" in name:
-        name = "CARD-PathND"
-    elif name.startswith("GP2"):
-        name = "GP2"  # GP2_39 → GP2
-    return name
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from rop.normalize.boutique import ITEM_TYPES, extract_collection_name, normalize_row  # noqa: E402,F401
 
 
 def parse_boutique_csv(filepath: Path) -> list[dict]:
-    """Parse boutique CDE CSV into RoP element records."""
+    """Parse one project dictionary into rows validated by RoPElement.
+
+    item is the variable name (Item); rop_id is assigned at the merge stage
+    from the collection and the item (rop/identifiers.py).
+    """
     collection_name = extract_collection_name(filepath)
     logger.info("Parsing %s (collection: %s)", filepath.name, collection_name)
 
-    rows = []
-    with open(filepath, 'r', encoding='utf-8', errors='replace') as f:
-        # Increase field size limit for large fields
+    rows, skipped = [], 0
+    with open(filepath, 'r', encoding='utf-8-sig', errors='replace', newline='') as f:
         csv.field_size_limit(10 * 1024 * 1024)
         reader = csv.DictReader(f)
 
         for row in reader:
-            # Extract fields
-            source = row.get("Source", collection_name)
-            collection = row.get("Collection", "")
-            item = row.get("Item", "")
-            description = row.get("Description", "")
-            item_type = row.get("ItemType", "")
-            required = row.get("Required", "")
-            values = row.get("Values", "")
-            comments = row.get("Comments", "")
+            el = normalize_row(row, collection_name)
+            if el is None:
+                skipped += 1
+                continue
+            rows.append(el)
 
-            # Build RoPElement-compatible record
-            element = {
-                "rop_id": str(uuid4()),
-                "description": description or f"{item} ({collection})",
-                "source_authority": "DataTecnica-boutique",
-                "source_code": item,
-                "source_version": "2026.05",
-                "source_retrieved_date": "2026-05-04",
-                "curation_status": "reviewed",
-                "member_of_collections": [collection_name],  # Tag with collection
-                "metadata_": {
-                    "boutique_source": source,
-                    "boutique_collection": collection,
-                    "boutique_item": item,
-                    "boutique_item_type": item_type,
-                    "boutique_required": required,
-                    "boutique_values": values,
-                    "boutique_comments": comments,
-                    "alternate_names": row.get("AlternateItemNames", ""),
-                    "alternate_description": row.get("AlternateDescription", ""),
-                    "priority": row.get("Priority", ""),
-                    "related_cdes": row.get("Related_CDEs", ""),
-                    "nacc_variable": row.get("nacc_variable", ""),
-                    "nacc_mapping": row.get("nacc_mapping", ""),
-                    "original_item": row.get("original_item", ""),
-                    "original_values": row.get("original_values", ""),
-                    "value_mapping": row.get("value_mapping", ""),
-                }
-            }
-
-            rows.append(element)
-
-    logger.info("  Parsed %d CDEs from %s", len(rows), filepath.name)
+    logger.info("  Parsed %d CDEs from %s (%d rows without Item skipped)", len(rows), filepath.name, skipped)
     return rows
+
+
+def write_parquet(all_elements: list[dict], output_path) -> None:
+    """Staging table for the merge stage (full RoPElement schema enforcement happens there)."""
+    cols = [("item", pa.string()), ("description", pa.string()), ("item_type", pa.string()),
+            ("cardinality", pa.string()), ("alternate_names", pa.string()),
+            ("source_authority", pa.string()), ("source_code", pa.string()),
+            ("source_version", pa.string()), ("source_retrieved_date", pa.string()),
+            ("curation_status", pa.string()), ("member_of_collections", pa.list_(pa.string())),
+            ("alternate_codes", pa.list_(pa.struct([("vocabulary", pa.string()), ("code", pa.string())]))),
+            ("metadata_", pa.string())]
+    schema = pa.schema(cols)
+    table_data = {name: [e[name] for e in all_elements] for name, _ in cols}
+    table_data["metadata_"] = [json.dumps(e["metadata_"]) for e in all_elements]
+
+    table = pa.table(table_data, schema=schema)
+
+    # Write parquet
+    logger.info("Writing %d rows to %s", len(all_elements), output_path)
+    pq.write_table(table, output_path)
 
 
 def main():
@@ -116,38 +92,7 @@ def main():
 
     logger.info("Total boutique CDEs parsed: %d", len(all_elements))
 
-    # Convert to PyArrow table
-    # Simple schema - full RoPElement schema enforcement happens in merge step
-    schema = pa.schema([
-        ("rop_id", pa.string()),
-        ("description", pa.string()),
-        ("source_authority", pa.string()),
-        ("source_code", pa.string()),
-        ("source_version", pa.string()),
-        ("source_retrieved_date", pa.string()),
-        ("curation_status", pa.string()),
-        ("member_of_collections", pa.list_(pa.string())),
-        ("metadata_", pa.string()),  # JSON string for now
-    ])
-
-    # Prepare rows for table
-    table_data = {
-        "rop_id": [e["rop_id"] for e in all_elements],
-        "description": [e["description"] for e in all_elements],
-        "source_authority": [e["source_authority"] for e in all_elements],
-        "source_code": [e["source_code"] for e in all_elements],
-        "source_version": [e["source_version"] for e in all_elements],
-        "source_retrieved_date": [e["source_retrieved_date"] for e in all_elements],
-        "curation_status": [e["curation_status"] for e in all_elements],
-        "member_of_collections": [e["member_of_collections"] for e in all_elements],
-        "metadata_": [json.dumps(e["metadata_"]) for e in all_elements],
-    }
-
-    table = pa.table(table_data, schema=schema)
-
-    # Write parquet
-    logger.info("Writing %d rows to %s", len(all_elements), output_path)
-    pq.write_table(table, output_path)
+    write_parquet(all_elements, output_path)
 
     logger.info("✅ Boutique CDEs ingested successfully")
     logger.info("   Collections: %s",

@@ -22,28 +22,16 @@ from datetime import date
 from pathlib import Path
 from typing import Iterator
 
-from rop.ingest._common import DEFAULT_SOURCES_DIR, IngestStats, normalize_pipe_delimited
-from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
+from rop.ingest._common import DEFAULT_SOURCES_DIR, IngestStats
+from rop.schema import RoPElement
 
 logger = logging.getLogger(__name__)
 
 
+
 # DICOM Value Representation (VR) → RoP item_type mapping.
 # Reference: DICOM PS3.5 §6.2.
-DICOM_VR_TO_ITEMTYPE: dict[str, ItemType] = {
-    "AE": ItemType.STRING, "AS": ItemType.STRING, "AT": ItemType.STRING,
-    "CS": ItemType.ENUM,   "DA": ItemType.DATE,   "DS": ItemType.NUMERIC,
-    "DT": ItemType.DATE,   "FL": ItemType.NUMERIC, "FD": ItemType.NUMERIC,
-    "IS": ItemType.NUMERIC, "LO": ItemType.STRING, "LT": ItemType.STRING,
-    "OB": ItemType.BINARY, "OD": ItemType.BINARY, "OF": ItemType.BINARY,
-    "OL": ItemType.BINARY, "OV": ItemType.BINARY, "OW": ItemType.BINARY,
-    "PN": ItemType.STRING, "SH": ItemType.STRING, "SL": ItemType.NUMERIC,
-    "SQ": ItemType.STRING, "SS": ItemType.NUMERIC, "ST": ItemType.STRING,
-    "SV": ItemType.NUMERIC, "TM": ItemType.STRING, "UC": ItemType.STRING,
-    "UI": ItemType.STRING, "UL": ItemType.NUMERIC, "UN": ItemType.BINARY,
-    "UR": ItemType.STRING, "US": ItemType.NUMERIC, "UT": ItemType.STRING,
-    "UV": ItemType.NUMERIC,
-}
+from rop.normalize.dicom import DICOM_VR_TO_ITEMTYPE, normalize_entry  # noqa: E402,F401  (re-exported)
 
 
 def ingest_dicom(
@@ -65,43 +53,10 @@ def ingest_dicom(
         return
 
     for tag_int, (vr, vm, name, retired, keyword) in DicomDictionary.items():
-        if retired:
-            continue
-        # Format tag as standard DICOM (group,element)
-        group = (tag_int >> 16) & 0xFFFF
-        element = tag_int & 0xFFFF
-        tag_str = f"({group:04X},{element:04X})"
-
-        # First VR if multi-valued; some DICOM tags have multiple VRs
-        primary_vr = vr.split(" or ")[0] if " or " in vr else vr
-        item_type = DICOM_VR_TO_ITEMTYPE.get(primary_vr.upper())
-
-        # Cardinality from VM (Value Multiplicity)
-        cardinality = "single"
-        if vm and vm not in ("1",):
-            cardinality = "multiple" if vm.endswith("n") or "-" in vm else "single"
-
-        try:
-            yield RoPElement(
-                item=keyword[:255] if keyword else name[:255],
-                description=name,
-                item_type=item_type,
-                cardinality=cardinality,
-                source_authority=SourceAuthority.DICOM,
-                source_code=tag_str,
-                source_version=source_version,
-                source_retrieved_date=retrieved_date,
-                collection="RoP-Core-Imaging",
-                metadata_={
-                    "dicom_vr": primary_vr,
-                    "dicom_vm": vm,
-                    "dicom_keyword": keyword,
-                },
-                curation_status=CurationStatus.AUTO_MATCHED,
-            )
-        except Exception as exc:
-            logger.warning("Skipped DICOM tag %s: %s", tag_str, exc)
-            continue
+        el = normalize_entry(tag_int, vr, vm, name, retired, keyword,
+                             source_version=source_version, retrieved_date=retrieved_date)
+        if el is not None:
+            yield el
 
 
 def run_ingest(sources_dir: Path = DEFAULT_SOURCES_DIR) -> IngestStats:

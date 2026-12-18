@@ -57,9 +57,9 @@ all = [
 rop = "rop.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/datatecnica/rop"
-Documentation = "https://github.com/datatecnica/rop/blob/main/docs/SPEC.md"
-Issues = "https://github.com/datatecnica/rop/issues"
+Homepage = "https://github.com/datatecnica/RoP_biomedical"
+Documentation = "https://github.com/datatecnica/RoP_biomedical/blob/main/docs/SPEC.md"
+Issues = "https://github.com/datatecnica/RoP_biomedical/issues"
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]

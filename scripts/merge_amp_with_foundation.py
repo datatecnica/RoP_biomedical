@@ -21,9 +21,15 @@ from pathlib import Path
 import sys
 
 def main():
-    existing_path = Path("data/final/v2026.04_elements.parquet")
-    amp_path = Path("data/amp/staging/amp_cdes.parquet")
-    output_path = Path("data/final/v2026.08_elements.parquet")
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--existing", default="data/final/v2026.04_elements.parquet")
+    ap.add_argument("--amp", default="data/amp/staging/amp_cdes.parquet")
+    ap.add_argument("--output", default="data/final/v2026.08_elements.parquet")
+    args = ap.parse_args()
+    existing_path = Path(args.existing)
+    amp_path = Path(args.amp)
+    output_path = Path(args.output)
 
     # Create output directory
     output_path.parent.mkdir(parents=True, exist_ok=True)

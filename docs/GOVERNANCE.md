@@ -1,5 +1,7 @@
 # Governance
 
+> **Policy document: parts of it describe intended practice that is not implemented yet.** In particular: releases have come about every four months (v2026.04, v2026.08, v2026.12 draft), not quarterly; each release re-embeds every element; bundles carry SHA-256 checksums in `manifest.json` but are not signed; and `rop_accession` is not minted yet, so the stable identifier is the source-derived `rop_id` (`rop/identifiers.py`). Where it says "tier", read the themes in `docs/ANCHORS.md`.
+
 RoP is a contract. The Forge is the governance layer that operationalizes it.
 
 This document describes how the contract is enforced, how the contract grows, and how the community contributes.

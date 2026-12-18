@@ -37,11 +37,55 @@ from rop.ingest._common import (
     IngestStats,
     extract_archive,
     http_download,
-    normalize_pipe_delimited,
 )
-from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
+from rop.schema import RoPElement
 
 logger = logging.getLogger(__name__)
+
+from rop.runlog import note_event  # noqa: E402
+
+_ANSWERS = "__answers__"
+
+
+def _decode_mixed(raw: bytes, path: Path) -> str:
+    """PhenX data dictionaries mix encodings line by line: mostly UTF-8, some
+    Windows-1252 (curly quotes, ellipses), a few Latin-1. Decode each line with
+    the first encoding that works, so no character is replaced by U+FFFD."""
+    out = []
+    for line in raw.split(b"\n"):
+        for enc in ("utf-8", "cp1252", "latin-1"):  # latin-1 never fails
+            try:
+                out.append(line.decode(enc))
+                if enc != "utf-8":
+                    note_event("PhenX", f"line_decoded_as_{enc}", path.name)
+                break
+            except UnicodeDecodeError:
+                continue
+    text = "\n".join(out)
+    if text.startswith("\ufeff"):  # byte-order mark: header would read '\ufeffVARNAME'
+        note_event("PhenX", "byte_order_mark_removed", path.name)
+        text = text[1:]
+    return text
+
+
+def _read_phenx_csv(path: Path) -> Iterator[dict]:
+    """Rows as dicts of the named columns, plus _ANSWERS: the VALUES cell and
+    every non-empty cell of an unnamed column or beyond the header, in column
+    order (csv.DictReader would keep only the last of the unnamed columns).
+    Same cells as rop.normalize.phenx.raw_answers reads from the raw layer."""
+    import io
+    rows = csv.reader(io.StringIO(_decode_mixed(path.read_bytes(), path)))
+    header = next(rows, None)
+    if not header:
+        return
+    vi = header.index("VALUES") if "VALUES" in header else None
+    for r in rows:
+        d = {h: (r[i] if i < len(r) else None) for i, h in enumerate(header) if h}
+        if vi is not None:
+            cells = [r[vi] if vi < len(r) else None]
+            cells += [x for i, x in enumerate(r) if i != vi and (i >= len(header) or not header[i].strip())]
+            d[_ANSWERS] = [x.strip() for x in cells if x and x.strip()]
+        yield d
 
 # Direct URL for the bulk DD_CSV ZIP. PhenX publishes this without
 # authentication under CC-BY-4.0; URL is stable across releases.
@@ -94,18 +138,7 @@ def find_phenx_csvs(sources_dir: Path = DEFAULT_SOURCES_DIR) -> list[Path]:
 
 
 # PhenX variable type → RoP item_type
-PHENX_TYPE_TO_ITEMTYPE: dict[str, ItemType] = {
-    "numeric": ItemType.NUMERIC,
-    "integer": ItemType.NUMERIC,
-    "decimal": ItemType.NUMERIC,
-    "categorical": ItemType.ENUM,
-    "categoric": ItemType.ENUM,
-    "encoded": ItemType.ENUM,
-    "string": ItemType.STRING,
-    "text": ItemType.STRING,
-    "date": ItemType.DATE,
-    "datetime": ItemType.DATE,
-}
+from rop.normalize.phenx import PHENX_TYPE_TO_ITEMTYPE, normalize_record  # noqa: E402,F401  (re-exported)
 
 
 def ingest_phenx(
@@ -140,82 +173,13 @@ def ingest_phenx(
     retrieved_date = retrieved_date or date.today()
     source_version = source_version or f"PhenX-{retrieved_date.isoformat()}"
 
-    # Build column-name lookup tolerant of variants (closure used per-row)
-    def col(row: dict, *names: str) -> str:
-        for n in names:
-            for k in (n, n.lower(), n.upper(), n.replace("_", " ")):
-                if k in row and row[k] is not None:
-                    return str(row[k]).strip()
-        return ""
-
     for path in csv_paths:
         logger.debug("Parsing PhenX CSV: %s", path)
-        with Path(path).open(encoding="utf-8", errors="replace") as f:
-            reader = csv.DictReader(f)
-
-            for row in reader:
-                var_name = col(row, "Variable_Name", "variable_name", "Variable", "VARNAME")
-                if not var_name:
-                    continue
-
-                description = (
-                    col(row, "Variable_Description", "Description", "definition", "VARDESC")
-                    or var_name
-                )
-                var_type = col(row, "Variable_Type", "type", "DataType", "TYPE").lower()
-                unit = col(row, "Variable_Unit", "Unit", "Units", "UNITS") or None
-                v_min = col(row, "Variable_Min", "Min", "Minimum", "MIN")
-                v_max = col(row, "Variable_Max", "Max", "Maximum", "MAX")
-                protocol_id = col(row, "Protocol_ID", "ProtocolID", "Protocol")
-                protocol_name = col(row, "Protocol_Name", "ProtocolName")
-                domain = col(row, "Domain_Name", "Domain")
-                value_set = col(row, "Variable_Values", "Values", "Codes")
-
-                item_type = PHENX_TYPE_TO_ITEMTYPE.get(var_type)
-
-                plausible_min = None
-                plausible_max = None
-                if item_type is ItemType.NUMERIC:
-                    try:
-                        plausible_min = float(v_min) if v_min else None
-                        plausible_max = float(v_max) if v_max else None
-                        # Skip degenerate inverted bounds rather than fail validation
-                        if (plausible_min is not None and plausible_max is not None
-                                and plausible_min > plausible_max):
-                            plausible_min, plausible_max = None, None
-                    except ValueError:
-                        plausible_min = plausible_max = None
-
-                metadata = {
-                    "phenx_protocol_id": protocol_id or None,
-                    "phenx_protocol_name": protocol_name or None,
-                    "phenx_domain": domain or None,
-                }
-                metadata = {k: v for k, v in metadata.items() if v}
-
-                try:
-                    yield RoPElement(
-                        item=var_name[:255],
-                        description=description[:8000],
-                        item_type=item_type,
-                        values=value_set or None,
-                        source_authority=SourceAuthority.PHENX,
-                        source_code=var_name,
-                        source_version=source_version,
-                        source_url=f"https://www.phenxtoolkit.org/protocols/view/{protocol_id}"
-                                  if protocol_id else None,
-                        source_retrieved_date=retrieved_date,
-                        unit_of_measure=unit,
-                        unit_vocabulary="free-text" if unit else None,
-                        plausible_min=plausible_min,
-                        plausible_max=plausible_max,
-                        member_of_collections=[f"PhenX-{protocol_id}"] if protocol_id else [],
-                        metadata_=metadata or None,
-                        curation_status=CurationStatus.AUTO_MATCHED,
-                    )
-                except Exception as exc:
-                    logger.warning("Skipped PhenX %s: %s", var_name, exc)
-                    continue
+        for row in _read_phenx_csv(Path(path)):
+            el = normalize_record(row, source_version=source_version, retrieved_date=retrieved_date,
+                                  source_file=str(path))
+            if el is not None:
+                yield el
 
 
 def run_ingest(sources_dir: Path = DEFAULT_SOURCES_DIR) -> IngestStats:

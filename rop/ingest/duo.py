@@ -20,14 +20,14 @@ from rop.ingest._common import (
     DEFAULT_SOURCES_DIR,
     IngestStats,
     git_clone,
-    normalize_pipe_delimited,
-    obo_extract_definition,
-    obo_extract_synonyms,
     parse_obo,
+    parse_owl_classes,
 )
-from rop.schema import CurationStatus, ItemType, RoPElement, SourceAuthority
+from rop.schema import RoPElement
 
 logger = logging.getLogger(__name__)
+
+from rop.normalize.duo import normalize_term  # noqa: E402
 
 DUO_REPO_URL = "https://github.com/EBISPOT/DUO.git"
 
@@ -39,11 +39,9 @@ def find_duo_obo(sources_dir: Path = DEFAULT_SOURCES_DIR) -> Path:
     if obo_only:
         return obo_only[0]
     if candidates:
-        # If only OWL is present, document the limitation
-        raise FileNotFoundError(
-            f"DUO ships as OWL in {duo_dir}; this parser expects OBO. "
-            "Convert via robot or use Athena's DUO mirror."
-        )
+        # DUO has shipped only OWL since 2022: the release file at the repo root
+        # (src/ontology/ holds the editors' copies).
+        return min(candidates, key=lambda c: len(c.relative_to(duo_dir).parts))
     raise FileNotFoundError(
         f"DUO not found in {duo_dir}. Run: git clone --depth 1 {DUO_REPO_URL} {duo_dir}"
     )
@@ -69,36 +67,15 @@ def ingest_duo(
     retrieved_date = retrieved_date or date.today()
     source_version = source_version or f"DUO-{retrieved_date.isoformat()}"
 
-    for term in parse_obo(obo_path):
-        if term.get("is_obsolete") == "true":
-            continue
-        duo_id = term.get("id", "").strip()
-        if not duo_id.startswith("DUO:"):
-            continue
-        name = term.get("name", "").strip()
-        if not name:
-            continue
-
-        synonyms = obo_extract_synonyms(term)
-        defn = obo_extract_definition(term) or name
-
-        try:
-            yield RoPElement(
-                item=name[:255],
-                description=defn,
-                item_type=ItemType.ENUM,
-                source_authority=SourceAuthority.DUO,
-                source_code=duo_id,
-                source_version=source_version,
-                source_url=f"http://purl.obolibrary.org/obo/{duo_id.replace(':', '_')}",
-                source_retrieved_date=retrieved_date,
-                alternate_names=normalize_pipe_delimited(*synonyms),
-                collection="RoP-Core-Governance",
-                curation_status=CurationStatus.AUTO_MATCHED,
-            )
-        except Exception as exc:
-            logger.warning("Skipped DUO term %s: %s", duo_id, exc)
-            continue
+    if Path(obo_path).suffix == ".owl":
+        terms = parse_owl_classes(obo_path)
+        logger.info("Reading DUO from OWL: %s", obo_path)
+    else:
+        terms = parse_obo(obo_path)
+    for term in terms:
+        el = normalize_term(term, source_version=source_version, retrieved_date=retrieved_date)
+        if el is not None:
+            yield el
 
 
 def run_ingest(sources_dir: Path = DEFAULT_SOURCES_DIR) -> IngestStats:

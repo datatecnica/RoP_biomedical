@@ -1,4 +1,19 @@
-# Non-Standard OMOP Concepts in RoP v2026.04
+# Non-Standard OMOP Concepts in RoP
+
+> **Status (December 2026).** `alternate_codes` is populated in every
+> release. Drafts run2–run7 of v2026.12 had it empty: Athena leaves
+> `standard_concept` blank for non-standard concepts, DuckDB reads the blank
+> as NULL, and the filter `c1.standard_concept != 'S'` is never true for
+> NULL. The filter is now NULL-safe (`IS DISTINCT FROM 'S'`). v2026.12 (run9):
+> 1,206,128 alternate codes on 77,952 OMOP elements, mostly NDC (1,006,237)
+> and RxNorm (54,580); v2026.08 had 46,811 on 10,072 elements.
+>
+> Two other changes since this document was written:
+> - Since v2026.12, NAACCR non-standard concepts are kept as elements
+>   (`NONSTANDARD_VOCABS` in `scripts/build_release.py`). Other non-standard
+>   concepts are skipped and counted as `non_standard:<vocabulary>`.
+> - Athena relationships, "Maps to" included, ship verbatim in
+>   `relationships.parquet` where both ends are RoP elements.
 
 ## Background
 
@@ -81,7 +96,7 @@ FROM athena_maps_to_edges
 GROUP BY target_concept_id
 ```
 
-## Statistics (v2026.04-foundation)
+## Statistics (v2026.04)
 
 From Saturday May 3, 2026 dedup run:
 
@@ -97,12 +112,13 @@ From Saturday May 3, 2026 dedup run:
 
 ## Source Exclusivity
 
-**IMPORTANT:** `alternate_codes` are **only** populated from Athena OMOP vocabularies. Other sources (Mondo, HPO, NINDS-CDE) provide cross-references that populate `equivalent_rop_ids` instead, not `alternate_codes`.
+**IMPORTANT:** `alternate_codes` are **only** populated from Athena OMOP vocabularies. Cross-references from other sources (Mondo, HPO, NINDS-CDE) are kept in `metadata_variants` (`*_xrefs`) and, where both ends are RoP elements, in `relationships.parquet`. `equivalent_rop_ids` is planned and not shipped.
 
 | Field | Source | Purpose |
 |-------|--------|---------|
 | `alternate_codes` | Athena Maps-to only | Non-standard billing/legacy codes → canonical RoP lookup |
-| `equivalent_rop_ids` | Cross-source xrefs (Mondo/HPO/NINDS) | Same-concept mappings across vocabularies |
+| `relationships.parquet` | Relationships as each source states them | Same-concept and other links between RoP elements (from v2026.12) |
+| `equivalent_rop_ids` | Planned, not shipped | Derived same-concept mappings |
 | `canonical_concept_id` | OMOP concept_id | Primary pivot for analytics |
 
 ## Forge Lookup Examples
@@ -165,11 +181,11 @@ All alternate codes come from **open vocabularies** in Athena:
 - MedDRA (MSSO license required)
 - CPT-4 (AMA license required)
 
-This ensures the v2026.04 bundle remains fully open-source redistributable under Apache-2.0 + CC-BY-4.0.
+Bundles are licensed AGPLv3 (code) and CC-BY-NC-4.0 (data).
 
 ## References
 
 - OHDSI Athena: https://athena.ohdsi.org
 - OMOP CDM Vocabulary Conventions: https://ohdsi.github.io/CommonDataModel/cdm54.html#vocabulary_tables
-- RoP schema.py: `rop/schema.py` lines 49-54
-- Dedup implementation: `scripts/sprint1_dedup_pass1.py` lines 150-180
+- Schema: `rop/schema.py`, `RoPElement.alternate_codes`
+- Dedup: `scripts/sprint1_dedup_pass1.py`, `ATHENA_MAPS_TO_SQL` and Stage 4

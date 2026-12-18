@@ -59,6 +59,8 @@ logger = logging.getLogger("dedup_pass1")
 
 
 # Within-source dedup: same source_code in same source_authority collapses.
+# OMOP concept codes are unique only within a vocabulary (code "100" is an NCBI
+# gene, a NAACCR item, a DRG...), so for OMOP the vocabulary is part of the key.
 # Uses MAX() for scalars (first non-null wins after sort), array_agg + DISTINCT
 # for arrays.
 WITHIN_SOURCE_DEDUP_SQL = """
@@ -66,14 +68,21 @@ CREATE OR REPLACE TABLE within_source_dedup AS
 WITH ranked AS (
     SELECT
         *,
+        CASE WHEN source_authority = 'OMOP' THEN metadata_.omop_vocabulary_id END AS _vocab,
         ROW_NUMBER() OVER (
-            PARTITION BY source_authority, source_code
+            PARTITION BY source_authority, _vocab, source_code
             ORDER BY
+                -- CDISC: a term in several codelists has a different submission
+                -- value in each (TENMW101 in a TESTCD codelist, "TENMW1-Was
+                -- Walk/Run Performed" in the TEST one); the longest, readable
+                -- one is the item, the others become alternate names (below).
+                CASE WHEN source_authority = 'CDISC' THEN length(item) END DESC NULLS LAST,
                 -- Prefer rows with more populated fields
                 (CASE WHEN description IS NOT NULL THEN 1 ELSE 0 END +
                  CASE WHEN unit_of_measure IS NOT NULL THEN 1 ELSE 0 END +
                  CASE WHEN plausible_min IS NOT NULL THEN 1 ELSE 0 END) DESC,
-                source_retrieved_date DESC NULLS LAST
+                source_retrieved_date DESC NULLS LAST,
+                _input_order
         ) AS rn
     FROM read_parquet(?)
 )
@@ -98,14 +107,25 @@ SELECT
                                                        AS canonical_concept_id,
     ANY_VALUE(curation_status) FILTER (WHERE rn = 1)   AS curation_status,
     -- Arrays: union, deduplicated (alternate_names is pipe-delimited string, member_of_collections is array)
-    STRING_AGG(DISTINCT alternate_names, '|')          AS alternate_names,
-    LIST_DISTINCT(FLATTEN(LIST(member_of_collections))) AS member_of_collections,
+    STRING_AGG(DISTINCT alternate_names, '|' ORDER BY alternate_names) AS alternate_names,
+    LIST_DISTINCT(FLATTEN(LIST(member_of_collections ORDER BY _input_order))) AS member_of_collections,
     -- Metadata: collect all non-null variants (downstream merges)
-    LIST(metadata_) FILTER (WHERE metadata_ IS NOT NULL)
+    LIST(metadata_ ORDER BY _input_order) FILTER (WHERE metadata_ IS NOT NULL)
                                                        AS metadata_variants,
-    COUNT(*)                                           AS source_row_count
+    COUNT(*)                                           AS source_row_count,
+    MIN(_input_order)                                  AS _first_input,
+    LIST(DISTINCT item ORDER BY item) FILTER (WHERE source_authority = 'CDISC')
+                                                       AS _cdisc_items
 FROM ranked
-GROUP BY source_authority, source_code
+GROUP BY source_authority, _vocab, source_code
+"""
+
+CDISC_OTHER_VALUES_SQL = """
+UPDATE within_source_dedup
+SET alternate_names = NULLIF(array_to_string(list_sort(list_distinct(list_filter(
+        flatten([string_split(coalesce(alternate_names, ''), '|'), _cdisc_items]),
+        lambda x: x <> '' AND x <> item))), '|'), '')
+WHERE source_authority = 'CDISC' AND len(_cdisc_items) > 1
 """
 
 
@@ -165,7 +185,7 @@ WHERE cr.relationship_id = 'Maps to'
   AND (cr.invalid_reason IS NULL OR cr.invalid_reason = '')
   AND c1.concept_code IS NOT NULL
   AND c2.concept_code IS NOT NULL
-  AND c1.standard_concept != 'S'  -- Only non-standard mapping to standard
+  AND c1.standard_concept IS DISTINCT FROM 'S'  -- non-standard: Athena leaves the field empty (NULL)
   AND c2.standard_concept = 'S'
 """
 
@@ -228,12 +248,21 @@ def run_dedup(
     logger.info("Stage 1: within-source dedup over %d source parquets", len(source_parquets))
 
     # Build UNION ALL query
-    union_parts = [f"SELECT * FROM read_parquet('{p}')" for p in source_parquets]
+    # _input_order: file (sorted by name) then row within the file. It breaks
+    # ties in the dedup ranking and orders the aggregated lists, so the same
+    # staging tables always give the same release (32 threads otherwise pick
+    # an arbitrary row among equally ranked duplicates).
+    source_parquets = sorted(source_parquets, key=lambda p: p.name)
+    union_parts = [f"SELECT * EXCLUDE (file_row_number), ({i}::BIGINT << 40) + file_row_number AS _input_order "
+                   f"FROM read_parquet('{p}', file_row_number = true)"
+                   for i, p in enumerate(source_parquets)]
     union_query = " UNION ALL BY NAME ".join(union_parts)
     con.execute(f"CREATE TABLE all_sources AS {union_query}")
 
     # Now run dedup on the combined table
     con.execute(WITHIN_SOURCE_DEDUP_SQL.replace("FROM read_parquet(?)", "FROM all_sources"), [])
+    con.execute(CDISC_OTHER_VALUES_SQL)
+    con.execute("ALTER TABLE within_source_dedup DROP COLUMN _cdisc_items")
     n_after = con.execute(
         "SELECT COUNT(*) FROM within_source_dedup"
     ).fetchone()[0]
@@ -308,10 +337,10 @@ def run_dedup(
             CREATE OR REPLACE TABLE alternate_codes_agg AS
             SELECT
                 target_concept_id,
-                LIST(DISTINCT STRUCT_PACK(
+                LIST_SORT(LIST(DISTINCT STRUCT_PACK(
                     vocabulary := src_vocab,
                     code := src_code
-                )) AS alternate_codes
+                ))) AS alternate_codes
             FROM athena_maps_to_edges
             GROUP BY target_concept_id
         """)
@@ -328,22 +357,27 @@ def run_dedup(
     if athena_dir:
         final_sql = """
             SELECT
-                ws.*,
+                ws.* EXCLUDE (_first_input),
                 COALESCE(ac.alternate_codes, []) AS alternate_codes
             FROM within_source_dedup ws
             LEFT JOIN alternate_codes_agg ac
                 ON ws.canonical_concept_id = ac.target_concept_id
+            ORDER BY ws._first_input
         """
     else:
         final_sql = """
-            SELECT *, CAST([] AS STRUCT(vocabulary VARCHAR, code VARCHAR)[]) AS alternate_codes
+            SELECT * EXCLUDE (_first_input), CAST([] AS STRUCT(vocabulary VARCHAR, code VARCHAR)[]) AS alternate_codes
             FROM within_source_dedup
+            ORDER BY _first_input
         """
 
     # Use arrow + pyarrow.parquet rather than DuckDB COPY TO with an
     # f-stringed path — eliminates the SQL injection vector entirely
     import pyarrow.parquet as pq
-    arrow_reader = con.execute(final_sql).fetch_record_batch()
+    _res = con.execute(final_sql)
+    # DuckDB >= 1.4 renamed fetch_record_batch() to to_arrow_reader().
+    arrow_reader = (_res.to_arrow_reader() if hasattr(_res, "to_arrow_reader")
+                    else _res.fetch_record_batch())
     arrow_table = arrow_reader.read_all()
     pq.write_table(arrow_table, str(out_path), compression="snappy")
     logger.info("Wrote %s in %.1fs", out_path, time.time() - t0)
