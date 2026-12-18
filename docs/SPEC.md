@@ -420,6 +420,7 @@ statistics:
   total_cdes, active_cdes, deprecated_cdes, deprecated_by_source_authority,
   foundation_cdes, boutique_cdes, amp_cdes, by_source_authority,
   boutique_collections, amp_collections, collections,
+                          (these seven count active elements only; counts_note says so)
   embedding_model, embedding_dim,
   faiss_index_type, faiss_indexed_rows, faiss_metric
 sources                 list of source names

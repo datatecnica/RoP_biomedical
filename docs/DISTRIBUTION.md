@@ -61,7 +61,8 @@ Files per release:
   (pandas and pyarrow do; in DuckDB use `file_row_number=true`) and take the
   `rop_id` of row *i*
 - `relationships.parquet`: source relationships, verbatim (from v2026.12)
-- `manifest.json`: version, row counts, embedding model and search text,
+- `manifest.json`: version, row counts (per source and per collection: active
+  elements only; deprecated rows counted apart), embedding model and search text,
   SHA-256 of every file
 
 The README's YAML header holds a `configs` block that tells the dataset viewer

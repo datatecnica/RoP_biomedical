@@ -360,5 +360,13 @@ vectors used as queries never return a deprecated row.
 Bundle `rop_v2026.12_run9` on HSRN (8.7 GB): elements.parquet `4cd73b39…`,
 embeddings.npy `a9bfbb25…`, embeddings.faiss `e2711934…`,
 relationships.parquet `6b133b2d…`; the manifest adds `active_cdes`,
-`deprecated_cdes` and `deprecated_by_source_authority`. Logs:
+`deprecated_cdes` and `deprecated_by_source_authority`.
+
+Manifest counts (re-packaged 2026-12-18, commit 22c9840; data files
+unchanged): per-source and per-collection counts cover active elements only.
+The first run9 manifest counted deprecated rows too: foundation 1,391,036
+(now 1,367,961), project rows 2,970 (now 2,910) and 136 non-AMP collections
+(now 95), the extra ones being the renamed PARTS and 40 malformed NINDS
+"collections" from v2026.08 rows built from citation text. The manifest's
+sha256 changes; the other four files keep theirs. Logs:
 `logs/v2026.12/run9/` (local) and `logs/v2026.12/run9/gpu/`.
