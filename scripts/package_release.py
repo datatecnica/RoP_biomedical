@@ -87,12 +87,16 @@ def main() -> None:
         el = a.out / "elements.parquet"
         q = lambda s: con.execute(s.replace("{EL}", f"read_parquet('{el}')")).fetchall()
         n = q("SELECT count(*) FROM {EL}")[0][0]
-        by = dict(q("SELECT source_authority, count(*) FROM {EL} GROUP BY 1"))
-        colls = sorted(c for c, in q("SELECT DISTINCT unnest(member_of_collections) FROM {EL}"))
+        cols = [r[0] for r in q("DESCRIBE SELECT * FROM {EL}")]
+        # Counts by source and collection describe the active elements; deprecated rows are counted apart.
+        act = "is_active" if "is_active" in cols else "true"
+        n_active = q(f"SELECT count(*) FROM {{EL}} WHERE {act}")[0][0]
+        by = dict(q(f"SELECT source_authority, count(*) FROM {{EL}} WHERE {act} GROUP BY 1"))
+        colls = sorted(c for c, in q(f"SELECT DISTINCT unnest(member_of_collections) FROM {{EL}} WHERE {act}"))
         boutique = by.get("DataTecnica-boutique", 0)
         amp = by.get("AMP (SysBio FAIRplex)", 0)
-        amp_colls = sorted(c for c, in q("SELECT DISTINCT unnest(member_of_collections) FROM {EL} "
-                                         "WHERE source_authority = 'AMP (SysBio FAIRplex)'"))
+        amp_colls = sorted(c for c, in q(f"SELECT DISTINCT unnest(member_of_collections) FROM {{EL}} "
+                                         f"WHERE {act} AND source_authority = 'AMP (SysBio FAIRplex)'"))
         emb = np.load(a.out / "embeddings.npy", mmap_mode="r")
         if emb.shape[0] != n:
             finding("package", "alignment", "error", f"embeddings rows {emb.shape[0]} != elements {n}")
@@ -104,8 +108,6 @@ def main() -> None:
                     min=float(norms.min()), max=float(norms.max()))
         import faiss
         index = faiss.read_index(str(a.out / "embeddings.faiss"))
-        cols = [r[0] for r in q("DESCRIBE SELECT * FROM {EL}")]
-        n_active = q("SELECT count(*) FROM {EL} WHERE is_active")[0][0] if "is_active" in cols else n
         # Deprecated rows are embedded but not indexed (ids = row numbers of active rows).
         if index.ntotal != n_active:
             finding("package", "index", "error", f"index holds {index.ntotal} vectors, active elements {n_active}")
@@ -120,9 +122,10 @@ def main() -> None:
         manifest = {
             "version": f"v{a.version}",
             "created": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "description": (f"RoP v{a.version} - {n / 1e6:.2f}M biomedical CDEs with SapBERT embeddings "
+            "description": (f"RoP v{a.version} - {n_active / 1e6:.2f}M active biomedical CDEs with SapBERT embeddings "
                             f"+ {len([c for c in colls if c not in amp_colls])} project collections "
-                            f"+ AMP (SysBio FAIRplex) collection"),
+                            f"+ AMP (SysBio FAIRplex) collection"
+                            + (f"; plus {n - n_active:,} deprecated elements kept for reference" if n > n_active else "")),
             "status": "DRAFT, private: not for redistribution",
             "authors": ["Dan Vitale", "Pietro Marini", "Michael A. Nalls"],
             "organization": "DataTecnica",
@@ -134,7 +137,9 @@ def main() -> None:
                 "active_cdes": n_active,
                 "deprecated_cdes": n - n_active,
                 "deprecated_by_source_authority": dict(sorted(dep_by.items(), key=lambda kv: -kv[1])),
-                "foundation_cdes": n - boutique - amp,
+                "counts_note": "foundation/boutique/amp counts, by_source_authority and collections "
+                               "count active elements only",
+                "foundation_cdes": n_active - boutique - amp,
                 "boutique_cdes": boutique,
                 "amp_cdes": amp,
                 "by_source_authority": dict(sorted(by.items(), key=lambda kv: -kv[1])),
