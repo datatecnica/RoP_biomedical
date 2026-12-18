@@ -62,6 +62,13 @@ def main() -> None:
             rec["vectors_dir"] = str(a.vectors_dir)
             rec["search_text"] = "two_view"
     elif "embed" in stages:
+        import duckdb
+        el = a.run_dir / "elements.parquet"
+        if "is_active" in [r[0] for r in duckdb.connect().execute(
+                f"DESCRIBE SELECT * FROM read_parquet('{el}')").fetchall()]:
+            # The clean path (figure3_embedding_summary.py) indexes every row; deprecated rows must stay out.
+            raise SystemExit("elements.parquet has deprecated rows: use --search-text two_view, "
+                             "which keeps them out of the index")
         with stage("embed") as rec:
             argv = ["figure3_embedding_summary.py", "reembed",
                     "--elements", str(a.run_dir / "elements.parquet"), "--out", str(a.vectors_dir),

@@ -4,11 +4,12 @@ Wraps a sentence-transformer model to encode RoP element search_text into
 dense vectors, and builds a FAISS index over them for fast approximate
 nearest-neighbor retrieval.
 
-The reference model for v2026.04 is BioLORD-2023
-(FremyCompany/BioLORD-2023), a 110M-parameter sentence transformer trained
-for biomedical concept linking. Locked-in over alternatives (SapBERT,
-ClinicalBERT, MedCPT) Monday morning per docs/SPRINT_1.md, evaluated
-against the 300-pair eval set in tests/eval_set/.
+Releases use SapBERT (cambridgeltl/SapBERT-from-PubMedBERT-fulltext,
+DEFAULT_MODEL): PubMedBERT fine-tuned on UMLS synonyms, mean pooling,
+L2-normalised, 768-d. v2026.12 encodes each element as two texts
+(two_view_texts, encode_two_view) averaged into one vector. The FAISS index
+holds active elements only (build_faiss_index ids = row numbers).
+(The v2026.04 sprint plan named BioLORD-2023; the releases shipped SapBERT.)
 
 For domain-agnostic (non-biomedical) deployments, swap to a general-purpose
 model like sentence-transformers/all-MiniLM-L6-v2.
@@ -238,6 +239,7 @@ def build_faiss_index(
     use_ivf: bool = False,
     ivf_lists: int = 200,
     centroids: np.ndarray | None = None,
+    ids: np.ndarray | None = None,
 ) -> "faiss.Index":  # type: ignore[name-defined]
     """Build a FAISS index over a vector matrix.
 
@@ -245,6 +247,8 @@ def build_faiss_index(
     machine and gives exact results. Set use_ivf=True for larger collections
     where approximate search is acceptable. With centroids (e.g. from
     train_ivf_centroids) the IVF cells are taken as given instead of trained.
+    With ids (row numbers), only those rows are added, under their row number,
+    so search results still index elements.parquet directly.
     """
     import faiss
 
@@ -262,11 +266,18 @@ def build_faiss_index(
             quantizer.add(np.ascontiguousarray(centroids, dtype=np.float32))
             index.is_trained = True
         else:
-            index.train(vectors)
-        index.add(vectors)
+            index.train(vectors if ids is None else vectors[ids])
+        if ids is None:
+            index.add(vectors)
+        else:
+            index.add_with_ids(np.ascontiguousarray(vectors[ids]), ids.astype("int64"))
     else:
         index = faiss.IndexFlatIP(dim)
-        index.add(vectors)
+        if ids is None:
+            index.add(vectors)
+        else:
+            index = faiss.IndexIDMap(index)
+            index.add_with_ids(np.ascontiguousarray(vectors[ids]), ids.astype("int64"))
 
     return index
 

@@ -22,6 +22,9 @@ Stages follow Figure 1 of the Data Descriptor:
              is not available) and any source in CARRY_OVER_IF_MISSING that
              could not be parsed (DUO: the repository ships only OWL)
   merge      foundation + collections + AMP (the two merge scripts)
+  deprecated elements of the previous release that are gone, kept as
+             deprecated rows with the reason and replacement read from the raw
+             layer (rop/deprecations.py; GOVERNANCE.md §4.2)
   relationships  relationships as each source states them (verbatim)
   validate   element validation (rop.validate) over the combined table
   profile    data-quality checks and comparison with v2026.08
@@ -60,7 +63,7 @@ from rop.runlog import finding, stage  # noqa: E402
 log = logging.getLogger("build_release")
 
 STAGES = ["inputs", "download", "raw", "normalize", "loinc6", "edges", "dedup",
-          "boutique", "carryover", "merge", "relationships", "validate", "profile"]
+          "boutique", "carryover", "merge", "deprecated", "relationships", "validate", "profile"]
 RAW_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde",
                "boutique", "hp_umls"]
 OPEN_SOURCES = ["athena", "hpo", "mondo", "duo", "dicom", "bids", "cdisc", "phenx", "ninds_cde"]
@@ -377,6 +380,28 @@ def st_merge(a, rd: Path, rec: dict) -> None:
     rec["sha256"] = sha256(final)
 
 
+def st_deprecated(a, rd: Path, rec: dict) -> None:
+    """Previous-release elements no longer present: carried as deprecated rows (rop/deprecations.py)."""
+    import duckdb
+    from rop.deprecations import build
+    final = rd / "elements.parquet"
+    cols = [r[0] for r in duckdb.connect().execute(f"DESCRIBE SELECT * FROM read_parquet('{final}')").fetchall()]
+    if "is_active" in cols:
+        log.info("elements.parquet already has deprecated rows (stage ran before); nothing to do")
+        return
+    snaps = json.loads((rd / "raw_snapshots.json").read_text())
+    last = a.previous_elements.parent.name  # .../rop_v2026.08/v2026.08/elements.parquet -> v2026.08
+    tmp = final.with_suffix(".tmp.parquet")
+    rep = build(final, a.previous_elements, {k: Path(v["dir"]) for k, v in snaps.items()}, tmp,
+                removed_in=f"v{a.version}", last_release=last)
+    tmp.replace(final)
+    for k, n in rep["by_source_reason"].items():
+        lvl = "warn" if k.endswith(("filtered_by_rop", "absent_from_source")) else "info"
+        finding("deprecated", k, lvl, f"{n} elements of {last} deprecated ({k})")
+    log.info("deprecated rows: %s; with a replacement: %s", rep["deprecated"], rep["with_replacement"])
+    rec.update(rep, sha256=sha256(final))
+
+
 def st_validate(a, rd: Path, rec: dict) -> None:
     """Element validation over every row; counts by error code, examples in the log."""
     import pyarrow.parquet as pq
@@ -429,7 +454,15 @@ def st_profile(a, rd: Path, rec: dict) -> None:
     import duckdb
     con = duckdb.connect()
     new, old = rd / "elements.parquet", a.previous_elements
-    con.execute(f"CREATE VIEW n AS SELECT * FROM read_parquet('{new}')")
+    has_active = "is_active" in [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{new}')").fetchall()]
+    # Comparisons and checks are about this release's active elements; deprecated rows are reported apart.
+    con.execute(f"CREATE VIEW n AS SELECT * FROM read_parquet('{new}')" + (" WHERE is_active" if has_active else ""))
+    if has_active:
+        dep = con.execute(f"SELECT source_authority, count(*) FROM read_parquet('{new}') WHERE NOT is_active "
+                          "GROUP BY 1 ORDER BY 2 DESC").fetchall()
+        rec["deprecated_by_source"] = dict(dep)
+        finding("profile", "deprecated rows", "info", f"{sum(c for _, c in dep)} deprecated rows kept",
+                by_source=dict(dep))
     con.execute(f"CREATE VIEW o AS SELECT * FROM read_parquet('{old}')")
     q = lambda s, p=None: con.execute(s, p or []).fetchall()
 

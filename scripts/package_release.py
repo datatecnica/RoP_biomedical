@@ -104,9 +104,14 @@ def main() -> None:
                     min=float(norms.min()), max=float(norms.max()))
         import faiss
         index = faiss.read_index(str(a.out / "embeddings.faiss"))
-        if index.ntotal != n:
-            finding("package", "index", "error", f"index holds {index.ntotal} vectors, elements {n}")
+        cols = [r[0] for r in q("DESCRIBE SELECT * FROM {EL}")]
+        n_active = q("SELECT count(*) FROM {EL} WHERE is_active")[0][0] if "is_active" in cols else n
+        # Deprecated rows are embedded but not indexed (ids = row numbers of active rows).
+        if index.ntotal != n_active:
+            finding("package", "index", "error", f"index holds {index.ntotal} vectors, active elements {n_active}")
             raise RuntimeError("index size mismatch")
+        dep_by = dict(q("SELECT source_authority, count(*) FROM {EL} WHERE NOT is_active GROUP BY 1")) \
+            if "is_active" in cols else {}
         reembed = json.loads((a.vectors_dir / "reembed.json").read_text()) \
             if (a.vectors_dir / "reembed.json").exists() else {}
         summary = json.loads((a.log_dir / "summary.json").read_text())
@@ -126,6 +131,9 @@ def main() -> None:
             "total_size_human": human(sum(f["size_bytes"] for f in files.values())),
             "statistics": {
                 "total_cdes": n,
+                "active_cdes": n_active,
+                "deprecated_cdes": n - n_active,
+                "deprecated_by_source_authority": dict(sorted(dep_by.items(), key=lambda kv: -kv[1])),
                 "foundation_cdes": n - boutique - amp,
                 "boutique_cdes": boutique,
                 "amp_cdes": amp,
@@ -136,6 +144,7 @@ def main() -> None:
                 "embedding_model": reembed.get("model", "cambridgeltl/SapBERT-from-PubMedBERT-fulltext"),
                 "embedding_dim": int(emb.shape[1]),
                 "faiss_index_type": "IVF4096,Flat",
+                "faiss_indexed_rows": "active elements only; ids are row numbers of elements.parquet",
                 "faiss_metric": "INNER_PRODUCT",
             },
             "sources": ["OMOP/Athena", "HPO", "Mondo", "NINDS-CDE", "CDISC", "PhenX", "BIDS",

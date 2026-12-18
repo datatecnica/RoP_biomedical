@@ -72,11 +72,18 @@ def main() -> None:
     src = a.elements.resolve()
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
-    rows = duckdb.connect(":memory:").execute(
-        f"SELECT item, description, alternate_names, source_authority FROM read_parquet('{src}', "
+    con = duckdb.connect(":memory:")
+    has_active = "is_active" in [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{src}')").fetchall()]
+    rows = con.execute(
+        f"SELECT item, description, alternate_names, source_authority, "
+        f"{'is_active' if has_active else 'true'} FROM read_parquet('{src}', "
         "file_row_number=true) ORDER BY file_row_number" + (f" LIMIT {a.limit}" if a.limit else "")).fetchall()
+    # Deprecated rows (is_active false) get a vector, row-aligned as every row, but stay out of the index.
+    active_ids = np.array([i for i, r in enumerate(rows) if r[4] is not False], dtype="int64")
+    log.info("%s active rows go into the index; %s deprecated rows are embedded only",
+             f"{len(active_ids):,}", f"{len(rows) - len(active_ids):,}")
     first, second = [], []
-    for item, desc, alt, auth in rows:
+    for item, desc, alt, auth, _ in rows:
         f, s = two_view_texts(item, desc, None if auth in PROJECT_AUTHORITIES else alt)
         first.append(f)
         second.append(s)
@@ -94,12 +101,14 @@ def main() -> None:
     log.info("encoded in %.0fs; wrote %s %s", enc_s, npy, vecs.shape)
 
     t0 = time.time()
-    lists = 4096 if len(vecs) >= 39 * 4096 else max(1, len(vecs) // 39)
+    lists = 4096 if len(active_ids) >= 39 * 4096 else max(1, len(active_ids) // 39)
     cent = out / "ivf_centroids.npy"
+    ids_npy = out / "index_row_ids.npy"
+    np.save(ids_npy, active_ids)
     if a.index_device == "cpu":
         cent.unlink(missing_ok=True)
     else:
-        np.save(cent, train_ivf_centroids(vecs, lists, device=a.index_device, seed=a.seed))
+        np.save(cent, train_ivf_centroids(vecs[active_ids], lists, device=a.index_device, seed=a.seed))
     del vecs
     log.info("building IVF%d index (cells trained on %s)", lists, a.index_device)
     # own process: FAISS and torch must not share one (OpenMP runtimes clash on macOS)
@@ -107,9 +116,11 @@ def main() -> None:
                     ("import sys, os, numpy as np, faiss; sys.path.insert(0, sys.argv[1]);"
                      "from rop.embed import build_faiss_index;"
                      "v = np.load(sys.argv[2]); c = np.load(sys.argv[5]) if os.path.exists(sys.argv[5]) else None;"
+                     "ids = np.load(sys.argv[6]);"
                      "faiss.write_index(build_faiss_index(v, use_ivf=True, ivf_lists=int(sys.argv[3]),"
-                     " centroids=c), sys.argv[4])"),
-                    str(REPO), str(npy), str(lists), str(out / "embeddings.faiss"), str(cent)], check=True)
+                     " centroids=c, ids=ids), sys.argv[4])"),
+                    str(REPO), str(npy), str(lists), str(out / "embeddings.faiss"), str(cent), str(ids_npy)],
+                   check=True)
     idx_s = time.time() - t0
 
     link = out / "elements.parquet"
@@ -121,7 +132,7 @@ def main() -> None:
     (out / "reembed.json").write_text(json.dumps({
         "step": "embed_two_view", "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "settings": {k: str(v) for k, v in vars(a).items()}, "versions": _versions(),
-        "model": MODEL, "search_text": SEARCH_TEXT, "rows": len(first),
+        "model": MODEL, "search_text": SEARCH_TEXT, "rows": len(first), "indexed_rows": int(len(active_ids)),
         "encode_seconds": round(enc_s, 1), "index": f"IVF{lists},Flat inner product",
         "index_cells_trained_on": a.index_device, "index_seconds": round(idx_s, 1)}, indent=2))
     log.info("wrote %s (encode %.0fs, index %.0fs)", out, enc_s, idx_s)

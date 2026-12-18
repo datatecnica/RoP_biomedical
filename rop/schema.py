@@ -199,7 +199,7 @@ class RoPElement(BaseModel):
     curator: str | None = Field(None, max_length=255)
     curation_date: date | None = None
     match_confidence: float | None = Field(None, ge=0.0, le=1.0)
-    replaced_by_rop_id: UUID | None = None
+    replaced_by_rop_id: str | None = None  # rop_id of the replacing element
 
     # --- Search/embedding (§2.7) ---
     search_text: str | None = None
