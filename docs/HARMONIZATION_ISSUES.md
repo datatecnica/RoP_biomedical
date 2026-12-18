@@ -1,5 +1,22 @@
 # Harmonization Issues to Watch For
 
+> **Design review from May 2026 (v2026.04 spec freeze), not updated since.** The current schema is in `docs/SPEC.md` and `rop/schema.py`; current data issues are in `docs/releases_reports/release_v2026.12_build_report.md`. "Tier N" uses the old numbering, replaced by the themes in `docs/ANCHORS.md`.
+>
+> Status in the code as of December 2026:
+>
+> | # | Issue | Status |
+> |---|---|---|
+> | 1 | Missing-data conventions | Partial: field `missing_value_convention` exists; no normalizer sets it, no rule rejects `-9` |
+> | 2 | Units | Partial: fields exist; NINDS and PhenX fill them as free text, not UCUM; some numeric elements have bounds but no unit (`NUMERIC_BOUNDS_WITHOUT_UNIT`) |
+> | 3 | Numeric ranges | Resolved: `plausible_min/max`, model validator, SQL CHECK |
+> | 4 | Cardinality | Resolved in the schema; set only by project items and DICOM |
+> | 5–8 | Effect size, alleles, compound CDEs, conditional dependencies | Not resolved |
+> | 9 | Reference ranges out of scope | Still holds |
+> | 10, 12, 14 | `metadata_` conventions (QC flags, display labels, languages) | Not implemented |
+> | 11 | `CollectionDateTime` | Not added (only `CollectionDate`) |
+> | 13 | `ordinal` item type | Not added (`ItemType` has five values) |
+> | 15–18 | NACC coding, PRS weights, naming drift, free text + vocabulary | Not resolved |
+
 Critical review of the v2026.04 design with boutique CDE integration in mind. Each issue is something likely to surface during the ~4K boutique CDE evaluation; some are genuine spec gaps, others are guidance the curator team needs.
 
 ## Critical (fix before spec freeze)

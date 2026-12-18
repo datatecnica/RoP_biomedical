@@ -1,5 +1,7 @@
 # Sprint 1 Runbook — v2026.04 Foundation Bundle
 
+> **Historical runbook for the v2026.04 foundation sprint (1–8 May 2026).** Its targets (~2.5–3M rows, BioLORD-2023 embeddings, the `sprint1_*` orchestration) differ from what shipped (1.33M elements, SapBERT embeddings). Releases are now built with `scripts/build_release.py` and `scripts/build_release_gpu.py`; see `docs/SETUP.md`. Current status and plan: `docs/PROJECT_PLAN.md`. Current build: `docs/releases_reports/release_v2026.12_build_report.md`.
+
 **Kickoff:** Friday, May 1, 2026 (today)
 **Goal:** Ship `rop_v2026.04-foundation` by Friday, May 8, 2026.
 

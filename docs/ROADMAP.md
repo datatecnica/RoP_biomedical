@@ -1,5 +1,7 @@
 # Roadmap
 
+> **Historical plan, written for v2026.04 (May 2026) and not maintained.** What happened instead: v2026.08 (August 2026, +535 AMP CDEs) and a v2026.12 draft (December 2026, not yet published). The planned v2026.07, v2026.10 and v2027.01 releases did not ship as described; the imaging and clinical-instrument anchor themes have been in `data/anchors/` since v2026.04, and the DOI came from Hugging Face, not Zenodo. Current status and plan: `docs/PROJECT_PLAN.md`. Current build: `docs/releases_reports/release_v2026.12_build_report.md`.
+
 This roadmap is intentionally conservative. RoP's value depends on predictability — promising less and delivering on schedule beats promising more and missing.
 
 ## Release cadence

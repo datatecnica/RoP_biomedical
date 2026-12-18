@@ -44,13 +44,15 @@ Sources are **orthogonal to themes**: a single source authority typically contri
 | **CDISC** | 11 (summary stats), 12 (AE/CM/MH domains) | — |
 | **DUO** | 9 (consent class) | — |
 
+Which of these ship rows in the released `elements.parquet` (v2026.08, v2026.12): OMOP/Athena (licence-free vocabularies, LOINC included), HPO, Mondo, NINDS-CDE, PhenX, CDISC, DICOM, BIDS, DUO, the DataTecnica project collections (NACC among them) and AMP. ICD-10/11, SNOMED CT, MedDRA and OMIM have no rows: SNOMED CT, MedDRA and CPT-4 are licensed and not redistributed, and their codes appear only as cross-references. Anchors themselves are definitions in `data/anchors/`, not rows of the bundle.
+
 
 
 ## Why anchors are different from ordinary RoP rows
 
 Most RoP rows are reference material — concepts a cohort *might* use, surfaced through Forge's matcher when an incoming variable resolves to them. Anchors are different in three ways:
 
-1. **They are mandatory** for the data classes they govern. A longitudinal cohort that doesn't declare Tier 1 anchors fails validation.
+1. **They are mandatory** for the data classes they govern. A longitudinal cohort that doesn't declare Theme 2 anchors fails validation.
 2. **They have transformation rules.** When NACC ships visit numbers and PPMI ships years-from-enrollment, Forge transforms between the canonical representations rather than asking a curator to map them.
 3. **They have stricter controlled vocabularies.** Where a regular RoP row might use free text plus a derived controlled-vocab field, anchors lean toward the controlled side and treat free text as supplementary.
 
@@ -60,7 +62,7 @@ Anchors define the minimum interoperability surface. Everything else is optional
 
 **File**: `data/anchors/00_identity.json`
 
-Identity is the prerequisite that everything else attaches to. Without a stable, cohort-unique participant identifier, there is no longitudinal linkage, no sample lineage, no family-based genetics, and no governance enforcement. The Tier 0 design adds two federation mechanisms alongside the primary identifier: cross-cohort aliases for identity resolution, and structured GA4GH-aligned external dataset linkages that get downstream consumers to the actual repositories where each individual's data lives.
+Identity is the prerequisite that everything else attaches to. Without a stable, cohort-unique participant identifier, there is no longitudinal linkage, no sample lineage, no family-based genetics, and no governance enforcement. The Theme 1 design adds two federation mechanisms alongside the primary identifier: cross-cohort aliases for identity resolution, and structured GA4GH-aligned external dataset linkages that get downstream consumers to the actual repositories where each individual's data lives.
 
 | Anchor | Type | Description |
 |--------|------|-------------|
@@ -72,7 +74,7 @@ Identity is the prerequisite that everything else attaches to. Without a stable,
 
 **Federation pattern**: Two cohorts can share data linked at the individual level without a shared identifier namespace. PPMI and GP2 each maintain their own `IndividualID` values; their `IndividualAliases` entries point at each other (along with linkage method and confidence). Privacy-preserving record linkage (PPRL) workflows can populate this with high-confidence cryptographic matches without ever exposing the raw identifiers.
 
-**GA4GH external linkage pattern**: `IndividualExternalDatasets` extends the alias mechanism by adding actionable repository pointers. Each entry describes one repository (PPMI, GP2, AMP-PD, AllOfUs Workbench, UK Biobank RAP, etc.) and the GA4GH services that repository exposes for this individual: DRS endpoints for file retrieval, Beacon v2 endpoints for variant discovery, Data Connect endpoints for federated SQL-like query, Phenopackets endpoints for structured phenotype, TES/WES endpoints for compute task submission. Repositories that aren't GA4GH-compliant get a `non-GA4GH` service-type entry with a plain endpoint URL. Together with `IndividualAliases` and Tier 8's `DataAssetURI`, this closes the federation loop — a downstream consumer holding one IndividualID can mechanically traverse from there to every file in every repository where the individual's data exists, without reading tribal documentation or emailing PIs.
+**GA4GH external linkage pattern**: `IndividualExternalDatasets` extends the alias mechanism by adding actionable repository pointers. Each entry describes one repository (PPMI, GP2, AMP-PD, AllOfUs Workbench, UK Biobank RAP, etc.) and the GA4GH services that repository exposes for this individual: DRS endpoints for file retrieval, Beacon v2 endpoints for variant discovery, Data Connect endpoints for federated SQL-like query, Phenopackets endpoints for structured phenotype, TES/WES endpoints for compute task submission. Repositories that aren't GA4GH-compliant get a `non-GA4GH` service-type entry with a plain endpoint URL. Together with `IndividualAliases` and Theme 10's `DataAssetURI`, this closes the federation loop — a downstream consumer holding one IndividualID can mechanically traverse from there to every file in every repository where the individual's data exists, without reading tribal documentation or emailing PIs.
 
 GA4GH alignment references:
 - Service Info: https://ga4gh-discovery.github.io/ga4gh-service-info/
@@ -86,7 +88,7 @@ GA4GH alignment references:
 
 **File**: `data/anchors/01_time.json`
 
-Time is the single hardest field to harmonize across cohorts. Calendar dates leak PHI. Visit numbers don't align across studies. Years-from-enrollment requires a baseline. The Tier 1 solution is to require all three canonical representations (or one, with a baseline anchor that makes the others derivable).
+Time is the single hardest field to harmonize across cohorts. Calendar dates leak PHI. Visit numbers don't align across studies. Years-from-enrollment requires a baseline. The Theme 2 solution is to require all three canonical representations (or one, with a baseline anchor that makes the others derivable).
 
 | Anchor | Type | Description |
 |--------|------|-------------|
@@ -206,16 +208,18 @@ The biosample tier is structurally rich because biosample identity, lineage, and
 
 **File**: `data/anchors/06_omics.json`
 
-Tier 5 follows LOINC's six-axis clinical assay structure (Component, Property, Time, System, Scale, Method) directly, with documented extensions where omics granularity exceeds LOINC's coverage.
+Theme 6 follows LOINC's six-axis clinical assay structure (Component, Property, Time, System, Scale, Method) directly, with documented extensions where omics granularity exceeds LOINC's coverage.
 
 ### LOINC six-axis core
 
 | Anchor | LOINC Axis | Description |
 |--------|-----------|-------------|
 | `AssayAnalyteComponent` | 1: Component | What's measured |
+| `AssayAnalyteVocabulary` | 1: Component | Vocabulary of `AssayAnalyteCode` (LOINC; OBI or EFO where LOINC has no code) |
+| `AssayAnalyteCode` | 1: Component | Identifier of the analyte in that vocabulary (e.g. LOINC:2345-7) |
 | `AssayProperty` | 2: Property | Kind of quantity (LOINC native + omics extensions) |
 | `AssayTime` | 3: Time | Time aspect (Pt for most omics) |
-| `AssaySystem` | 4: System | Specimen — bridges to Tier 4 biosample anchors |
+| `AssaySystem` | 4: System | Specimen — bridges to Theme 5 biosample anchors |
 | `AssayScale` | 5: Scale | Qn, Ord, Nom, Nar, Ql, Doc |
 | `AssayMethod` | 6: Method | Assay technology category |
 | `AssayLOINCCode` | — | Direct LOINC code when six-axis tuple resolves |
@@ -342,7 +346,7 @@ Theme 8 captures instrument-level metadata for clinical assessment instruments �
 
 **File**: `data/anchors/07_governance.json`
 
-Governance is the difference between a research artifact and a deployable contract. The Tier 7 design captures consent class, jurisdictional regulation, sharing/compute/recontact controls, and accountability contacts in a single coherent block. It is structured around GA4GH's Data Use Ontology (DUO) for consent class, with explicit fields for the practical operational questions that DUO does not directly model: what cloud is permitted, can the participant be re-contacted, can the PI be re-contacted, can the data be re-shared.
+Governance is the difference between a research artifact and a deployable contract. The Theme 9 design captures consent class, jurisdictional regulation, sharing/compute/recontact controls, and accountability contacts in a single coherent block. It is structured around GA4GH's Data Use Ontology (DUO) for consent class, with explicit fields for the practical operational questions that DUO does not directly model: what cloud is permitted, can the participant be re-contacted, can the PI be re-contacted, can the data be re-shared.
 
 ### Consent class (DUO-aligned)
 
@@ -395,13 +399,13 @@ These three axes are functionally distinct and must be recorded separately. A re
 
 **Required-when** rules: `ConsentDUODiseaseSpecific` is required when `ConsentDUOPrimary=DS`. `CloudComputeRestrictions` is required when `CloudComputePermitted=specific-cloud-only`. `DataResidencyRequirement` is required when `JurisdictionalRegulation=GDPR` (or includes GDPR among multiple regulations). `DataAccessCommittee` is required when `ResharePermitted=permitted-with-DAC-approval`. `ReconsentDate` is recommended when `ReconsentRequired=true` and re-consent has been performed.
 
-**Why this is its own tier rather than free metadata**: governance is what gates re-share, controls cloud deployment, defines re-contact pathways, and provides accountability when something goes wrong. It is the operational layer that turns RoP from "data we agree on" into "data we can responsibly move." Implementing it as a strictly-typed anchor tier means Forge can validate it at ingest the same way it validates time or biosample lineage — refusing to admit data without complete governance metadata, the same way it refuses data without a baseline visit date.
+**Why this is its own theme rather than free metadata**: governance is what gates re-share, controls cloud deployment, defines re-contact pathways, and provides accountability when something goes wrong. It is the operational layer that turns RoP from "data we agree on" into "data we can responsibly move." Implementing it as a strictly-typed anchor tier means Forge can validate it at ingest the same way it validates time or biosample lineage — refusing to admit data without complete governance metadata, the same way it refuses data without a baseline visit date.
 
 ## Theme 10: Data Asset References
 
 **File**: `data/anchors/08_data_assets.json`
 
-Tier 8 closes the gap between RoP's CDE metadata and the actual binary data files those CDEs describe. Without it, Tier 5's omics platform metadata records *how* data was generated but not *where it lives*; the same is true for imaging assets, mass-spec output, derived counts matrices, and clinical document attachments. The Tier 8 design aligns with GA4GH's Data Repository Service (DRS) URI scheme as the preferred reference format and adds structured companion fields for the operational properties every downstream pipeline needs.
+Theme 10 closes the gap between RoP's CDE metadata and the actual binary data files those CDEs describe. Without it, Theme 6's omics platform metadata records *how* data was generated but not *where it lives*; the same is true for imaging assets, mass-spec output, derived counts matrices, and clinical document attachments. The Theme 10 design aligns with GA4GH's Data Repository Service (DRS) URI scheme as the preferred reference format and adds structured companion fields for the operational properties every downstream pipeline needs.
 
 ### Asset identity and type
 
@@ -440,15 +444,15 @@ Tier 8 closes the gap between RoP's CDE metadata and the actual binary data file
 
 **Required-when** rules: when a cohort declares any data assets (`has_data_assets=true`), `DataAssetURI`, `DataAssetType`, `DataAssetSampleScope`, `DataAssetAccessProtocol`, `DataAssetFormat`, and `DataAssetGA4GHPassportRequired` are required. `DataAssetIndexURI` is required for indexable asset types (VCF, BAM, CRAM, etc.). `DataAssetReferenceAssembly` is required for genomic asset types. `DataAssetChecksumAlgorithm` is required when `DataAssetChecksum` is present. `DataAssetGA4GHVisaTypes` is required when `DataAssetGA4GHPassportRequired=true`.
 
-**Why this is its own tier rather than per-row metadata in Tier 5**: data assets aren't omics-specific. The same structure applies to imaging (DICOM/NIfTI), mass-spec (mzML/MGF), derived statistics (Parquet/HDF5 summary tables), and clinical document attachments (PDF). Pulling asset references into a dedicated tier keeps Tier 5 focused on assay platform metadata and lets imaging-only or proteomics-only cohorts use Tier 8 without inheriting omics anchors that don't apply to them.
+**Why this is its own theme rather than per-row metadata in Theme 6**: data assets aren't omics-specific. The same structure applies to imaging (DICOM/NIfTI), mass-spec (mzML/MGF), derived statistics (Parquet/HDF5 summary tables), and clinical document attachments (PDF). Pulling asset references into a dedicated theme keeps Theme 6 focused on assay platform metadata and lets imaging-only or proteomics-only cohorts use Theme 10 without inheriting omics anchors that don't apply to them.
 
 **Multi-asset biosamples**: a single biosample typically has multiple data assets — raw FASTQ, aligned BAM, called VCF, derived counts matrix. Each is a separate row in the cohort's element manifest, all linked back to the biosample via shared identifier. Same relational pattern as multiple omics observations attached to one biosample.
 
 ## Theme 11: Summary Statistics & Component Loadings
 
-**File**: `data/anchors/09_summary_stats.json`
+**File**: `data/anchors/11_summary_stats.json`
 
-Tier 9 is structurally different from the other tiers. Most tiers describe individuals or biosamples; Tier 9 describes *result datasets* — GWAS summary stats, gene/protein effect-size tables, QTL maps, polygenic scores, and the PCA/UMAP loadings that get reused as covariates across analyses. The right abstraction is to model the **dataset** as the RoP entity (with provenance, scope, method, software) and reference the actual per-result rows (millions of variants, thousands of genes) via Tier 8 data assets. This avoids trying to put 8M GWAS variant rows into the anchor floor — wrong abstraction — while still capturing everything a downstream consumer needs to know about the result dataset to use it correctly.
+Theme 11 is structurally different from the other themes. Most themes describe individuals or biosamples; Theme 11 describes *result datasets* — GWAS summary stats, gene/protein effect-size tables, QTL maps, polygenic scores, and the PCA/UMAP loadings that get reused as covariates across analyses. The right abstraction is to model the **dataset** as the RoP entity (with provenance, scope, method, software) and reference the actual per-result rows (millions of variants, thousands of genes) via Theme 10 data assets. This avoids trying to put 8M GWAS variant rows into the anchor floor — wrong abstraction — while still capturing everything a downstream consumer needs to know about the result dataset to use it correctly.
 
 ### Summary statistics dataset metadata
 
@@ -483,7 +487,7 @@ Tier 9 is structurally different from the other tiers. Most tiers describe indiv
 
 | Anchor | Type | Description |
 |--------|------|-------------|
-| `SummaryStatsResultsURI` | string | URI of the results file (per-variant / per-gene / per-component result table); DRS-preferred per Tier 8 rules |
+| `SummaryStatsResultsURI` | string | URI of the results file (per-variant / per-gene / per-component result table); DRS-preferred per Theme 10 rules |
 | `SummaryStatsHarmonizedFormat` | binary | true / false / partial — whether results conform to GWAS Catalog harmonized format |
 | `SummaryStatsAccessLevel` | enum | open / registered-access / controlled-access / embargoed / inherits-cohort-DUA |
 
@@ -496,7 +500,7 @@ Tier 9 is structurally different from the other tiers. Most tiers describe indiv
 
 ### Component loadings (PCA, UMAP, NMF)
 
-Component loadings get their own anchor sub-block within Tier 9 because they are typically used as *covariates* in summary-stats-generating analyses rather than as primary results, and consumers need to retrieve specific components (PC1-10, UMAP-1/2) by name. Critical to distinguish per-individual loadings (suitable as covariates) from per-feature loadings (suitable for back-projection of variants/genes onto components).
+Component loadings get their own anchor sub-block within Theme 11 because they are typically used as *covariates* in summary-stats-generating analyses rather than as primary results, and consumers need to retrieve specific components (PC1-10, UMAP-1/2) by name. Critical to distinguish per-individual loadings (suitable as covariates) from per-feature loadings (suitable for back-projection of variants/genes onto components).
 
 | Anchor | Type | Description |
 |--------|------|-------------|
@@ -511,9 +515,9 @@ Component loadings get their own anchor sub-block within Tier 9 because they are
 
 **Required-when** rules: when `has_summary_stats=true`, the dataset metadata block is required (Type, Trait, Scope, TotalN, Model, Covariates, Software, Ancestry, ResultsURI, AccessLevel). Variant-level summary stats add GenomicReference as required and HarmonizedFormat / LambdaGC / LDSCIntercept as recommended. Meta-analyses add ContributingCohorts as required. Case-control add CaseN / ControlN as required. Component loadings have an analogous required block when `has_component_loadings=true`. Projected loadings additionally require `ComponentLoadingsDerivedFrom`.
 
-**Why this is its own tier rather than Tier 5 omics extensions**: summary statistics and component loadings describe analytical results, not raw measurements. The same structure applies to non-omics analyses (GWAS of CSF biomarkers, polygenic scores, MR studies) and to derived datasets that have no associated biosample. Pulling these into a dedicated tier keeps Tier 5 focused on assay platform metadata and lets meta-analytic and derivative-data scenarios flow cleanly through the contract.
+**Why this is its own theme rather than Theme 6 omics extensions**: summary statistics and component loadings describe analytical results, not raw measurements. The same structure applies to non-omics analyses (GWAS of CSF biomarkers, polygenic scores, MR studies) and to derived datasets that have no associated biosample. Pulling these into a dedicated theme keeps Theme 6 focused on assay platform metadata and lets meta-analytic and derivative-data scenarios flow cleanly through the contract.
 
-**Operational pattern for covariates**: a typical GWAS analysis cites Tier 9 PCA loadings (`ComponentLoadingsType=genotype-PCA`, scope `per-individual`) in its `SummaryStatsCovariates` field. The loadings dataset is published once with its provenance fully specified, then referenced by every analysis that uses it as a covariate. Downstream meta-analysts can verify that contributing studies used compatible PCA conventions before combining results — without this, "PC1-10 included as covariates" is an unverifiable claim.
+**Operational pattern for covariates**: a typical GWAS analysis cites Theme 11 PCA loadings (`ComponentLoadingsType=genotype-PCA`, scope `per-individual`) in its `SummaryStatsCovariates` field. The loadings dataset is published once with its provenance fully specified, then referenced by every analysis that uses it as a covariate. Downstream meta-analysts can verify that contributing studies used compatible PCA conventions before combining results — without this, "PC1-10 included as covariates" is an unverifiable claim.
 
 ## Theme 12: Clinical Concepts
 
@@ -702,7 +706,7 @@ The two cross-reference each other. `Collection.LinkedResources` points at the r
 
 
 
-The design is informed by the CARD Catalog schema (DataTecnica's existing biomedical resource inventory) with several improvements: JSON arrays replace ambiguous comma/semicolon-delimited strings, structured sample-size objects replace free-text counts, JSON arrays replace Python list-literal strings for URLs, and all FAIR scoring conventions are preserved. Tier 10 also captures the two-source provenance model (manual curation vs automated discovery) and the parent-resource graph for derived/aggregated resources.
+The design is informed by the CARD Catalog schema (DataTecnica's existing biomedical resource inventory) with several improvements: JSON arrays replace ambiguous comma/semicolon-delimited strings, structured sample-size objects replace free-text counts, JSON arrays replace Python list-literal strings for URLs, and all FAIR scoring conventions are preserved. Theme 13a also captures the two-source provenance model (manual curation vs automated discovery) and the parent-resource graph for derived/aggregated resources.
 
 ### Identity
 
@@ -751,12 +755,12 @@ The design is informed by the CARD Catalog schema (DataTecnica's existing biomed
 
 | Anchor | Type | Description |
 |--------|------|-------------|
-| `ResourceLinkedDataAssets` | JSON array | Tier 8 DataAssetURI references owned/hosted by this resource |
-| `ResourceLinkedSummaryStats` | JSON array | Tier 9 summary statistics derived from this resource's data |
+| `ResourceLinkedDataAssets` | JSON array | Theme 10 DataAssetURI references owned/hosted by this resource |
+| `ResourceLinkedSummaryStats` | JSON array | Theme 11 summary statistics derived from this resource's data |
 | `ResourcePublications` | JSON array | Per-publication entries with `{pmid, doi, pmc_id, title, year, citation_type}` — citation_type distinguishes produced-by-resource / uses-resource / method-paper / cohort-description / review |
 | `ResourceCodeRepositories` | JSON array | Per-repo entries with `{url, owner, languages, purpose, fair_score, fair_issues, biomedical_relevance, code_summary}` — preserves CARD's YES/NO/UNCLEAR LLM-vetting convention |
 | `ResourceParentResources` | JSON array | Parent ResourceID values when this resource is derived/aggregated (AMP-PD aggregates PPMI + others; Path-ND uses NACC + GP2 + PPMI + ADSP-PHC) |
-| `ResourceLinkedGovernance` | JSON array | Tier 7 governance row references that apply to this resource |
+| `ResourceLinkedGovernance` | JSON array | Theme 9 governance row references that apply to this resource |
 
 ### Specialized sub-types
 
@@ -765,13 +769,13 @@ The design is informed by the CARD Catalog schema (DataTecnica's existing biomed
 | `ResourceCellLineMetadata` | JSON object | When the resource is a cell-line catalog (iNDI-pattern): parental_line, genome_assembly, distribution_route, n_lines_total, edit_types — captures iNDI's "mostly-constant fields" without forcing them into per-row anchors |
 | `ResourceImportedFromCatalog` | JSON object | When provenance is `imported-from-external-catalog`: source catalog name, version, original record ID, import date, import curator — supports bidirectional traceability for CARD Catalog → RoP migrations |
 
-**Why this is its own tier rather than per-row metadata**: resource-level identity is the join target for cross-references from data assets, summary stats datasets, and individual external dataset linkages. Pulling resource metadata into a dedicated tier means a single record describes "what PPMI is" rather than that information being scattered across 10,000 individual-level rows. Critically, resources can be imported wholesale from external catalogs (CARD Catalog, BioPortal, OBO Foundry) with provenance preserved, and a resource record can exist in RoP without any associated individual-level data — useful for cataloging public data repositories or computational tools.
+**Why this is its own theme rather than per-row metadata**: resource-level identity is the join target for cross-references from data assets, summary stats datasets, and individual external dataset linkages. Pulling resource metadata into a dedicated tier means a single record describes "what PPMI is" rather than that information being scattered across 10,000 individual-level rows. Critically, resources can be imported wholesale from external catalogs (CARD Catalog, BioPortal, OBO Foundry) with provenance preserved, and a resource record can exist in RoP without any associated individual-level data — useful for cataloging public data repositories or computational tools.
 
-**CARD Catalog migration path**: The Tier 10 design is a structured improvement over CARD's flat tabular format. Migration: each CARD `resources-inventory` row becomes a Tier 10 record with `ResourceProvenanceSource=imported-from-external-catalog` and full traceability via `ResourceImportedFromCatalog`. CARD's `code` and `publications` tables collapse into Tier 10's `ResourceCodeRepositories` and `ResourcePublications` arrays. CARD's `iNDI_inventory` becomes a Tier 10 record with populated `ResourceCellLineMetadata`, and the per-line entries (626 lines) become individual-level RoP rows linked to the resource by `ResourceID`.
+**CARD Catalog migration path**: The Theme 13a design is a structured improvement over CARD's flat tabular format. Migration: each CARD `resources-inventory` row becomes a Theme 13a record with `ResourceProvenanceSource=imported-from-external-catalog` and full traceability via `ResourceImportedFromCatalog`. CARD's `code` and `publications` tables collapse into Theme 13a's `ResourceCodeRepositories` and `ResourcePublications` arrays. CARD's `iNDI_inventory` becomes a Theme 13a record with populated `ResourceCellLineMetadata`, and the per-line entries (626 lines) become individual-level RoP rows linked to the resource by `ResourceID`.
 
 ## Theme 13b: Special Collections Registry
 
-**File**: `data/anchors/13_collections.json`
+**File**: `data/anchors/13b_collections.json`
 
 Module 13 is the registry of project-specific curated CDE bundles drawn from multiple source authorities — Path-ND, GP2-CDE, CARD-Catalog-CDE, Gates-Ventures-CDE, ADSP-PHC-CDE, and similar collections that DataTecnica or partner organizations maintain. Where Modules 1–12 cover the *anchor floor* of general CDEs harmonized from upstream authorities, Module 13 catalogs the *boutique bundles* that mix-and-match from those general CDEs (plus DataTecnica-derived rows where standard authorities don't cover a project's needs) and present them as coherent project-specific deliverables.
 
@@ -824,23 +828,23 @@ Module 13 is the registry of project-specific curated CDE bundles drawn from mul
 
 
 
-A submission is RoP-conformant at increasing levels. Modules 1–7 stack analytically; the orthogonal attestations (S, D, P, A, R, C) capture independent capabilities — a cohort can be analytically conformant at any level without these attestations, but each one gates a specific class of downstream use.
+A submission is RoP-conformant at increasing levels. Levels 1–7 stack analytically; the orthogonal attestations (S, D, P, A, R, C) capture independent capabilities — a cohort can be analytically conformant at any level without these attestations, but each one gates a specific class of downstream use.
 
 | Level / Attestation | Requirement | Enables |
 |---------------------|-------------|---------|
-| 1 | Standard RoP element columns valid + Module 1 (Identity) | Basic ingest, intra-cohort use |
-| 2 | + Module 3 (Time) | Longitudinal analysis |
-| 3 | + Module 4 (Sex) | Sex-stratified analysis |
-| 4 | + Module 5 (Ancestry) | Genetic association analysis |
-| 5 | + Module 6 (Biosample) | Sample-level data linkage |
-| 6 | + Module 7 (Omics) | Multi-omics meta-analysis |
-| 7 | + Module 8 (Clinical Instruments) | Cross-cohort cognitive/motor/QoL meta-analysis |
-| **S** | + Module 9 (Governance) | **Re-share, cross-institutional transfer, federated analysis** |
-| **D** | + Module 10 (Data Assets) | **Binary data retrieval; pipeline-driven analysis on raw/aligned/processed files** |
-| **P** | + Module 2 (Pedigree) | **Family-based association tests, IBD inference, transmission analyses** |
-| **A** | + Module 11 (Summary Stats) | **Meta-analysis contribution, PRS construction, MR studies, covariate re-use** |
-| **R** | + Module 12 (Resource) | **Resource-catalog inclusion, cross-resource discovery, FAIR-scored discoverability** |
-| **C** | + Module 13 (Collections) | **Special-collection membership tracking, project-specific bundle distribution, upstream-promotion provenance** |
+| 1 | Standard RoP element columns valid + Theme 1 (Identity) | Basic ingest, intra-cohort use |
+| 2 | + Theme 2 (Time) | Longitudinal analysis |
+| 3 | + Theme 3 (Sex) | Sex-stratified analysis |
+| 4 | + Theme 4 (Ancestry) | Genetic association analysis |
+| 5 | + Theme 5 (Biosample) | Sample-level data linkage |
+| 6 | + Theme 6 (Omics) | Multi-omics meta-analysis |
+| 7 | + Theme 8 (Clinical Instruments) | Cross-cohort cognitive/motor/QoL meta-analysis |
+| **S** | + Theme 9 (Governance) | **Re-share, cross-institutional transfer, federated analysis** |
+| **D** | + Theme 10 (Data Assets) | **Binary data retrieval; pipeline-driven analysis on raw/aligned/processed files** |
+| **P** | + Theme 4 (Pedigree) | **Family-based association tests, IBD inference, transmission analyses** |
+| **A** | + Theme 11 (Summary Stats) | **Meta-analysis contribution, PRS construction, MR studies, covariate re-use** |
+| **R** | + Theme 13a (Resources) | **Resource-catalog inclusion, cross-resource discovery, FAIR-scored discoverability** |
+| **C** | + Theme 13b (Collections) | **Special-collection membership tracking, project-specific bundle distribution, upstream-promotion provenance** |
 
 Cross-cohort meta-analysis eligibility starts at Level 3 (clinical), Level 6 (multi-omics), or Level 7 (cognitive/motor); in all cases requires Sharing-Ready (S) status. Computational re-analysis on raw or processed binary data requires Asset-Linked (D). Family-based analyses require Pedigree-Linked (P). Contributing to or aggregating cross-cohort summary statistics requires Analytics-Linked (A). Discoverability through resource catalogs requires Resource-Cataloged (R). Membership in DataTecnica-curated boutique collections (Path-ND, GP2-CDE, CARD, Gates Ventures, ADSP-PHC) requires Collection-Tagged (C).
 
@@ -866,15 +870,9 @@ A submission is RoP-conformant at increasing levels. Themes 1–9 stack analytic
 | **R** | + Theme 13a (Resources) | **Resource-catalog inclusion, cross-resource discovery, FAIR-scored discoverability** |
 | **C** | + Theme 13b (Collections) | **Special-collection membership, project-specific bundle distribution, upstream-promotion provenance** |
 
-Cross-cohort meta-analysis eligibility starts at Level 3 (clinical), Level 6 (multi-omics), Level 7 (cognitive/motor), or Level 8 (EHR-style); in all cases requires Sharing-Ready (S) status. Computational re-analysis on raw or processed binary data requires Asset-Linked (D). Family-based analyses require Pedigree-Linked (P). Contributing to or aggregating cross-cohort summary statistics requires Analytics-Linked (A). Discoverability through resource catalogs requires Resource-Cataloged (R). Membership in DataTecnica-curated boutique collections (Path-ND, GP2-CDE, CARD, Gates Ventures, ADSP-PHC) requires Collection-Tagged (C).
 
 
 
-The current anchor floor covers identity (sex, ancestry), time, biosample lineage, and omics platform. Candidate future tiers under discussion:
-
-- **Imaging metadata** — modality, manufacturer, model, sequence parameters, reconstruction software (would mirror Tier 5 omics structure but for radiology)
-- **Clinical rating instruments** — instrument identity, version, language, scoring conventions (covers MoCA, MMSE, MDS-UPDRS, etc.)
-- **Consent and DUA** — consent type, IRB approval, allowable downstream uses (operational rather than scientific, but increasingly necessary)
-- **Drug exposure** — RxNorm pivot, dosing, indication, adherence (extends LEDD-style harmonization to all therapeutic exposures)
+The four candidates listed in earlier versions of this document are now themes: imaging metadata (Theme 7), clinical rating instruments (Theme 8), consent and DUA (Theme 9). Drug exposure (RxNorm pivot, dosing, indication, adherence) is still a candidate: today RxNorm concepts are ordinary OMOP rows, with no anchors.
 
 Proposals for new anchors follow the workflow in `docs/GOVERNANCE.md`.

@@ -17,10 +17,10 @@ data/foundation/staging/*
 data/boutique/
 boutique-May4th2026/
 
-# Final bundle staging — large files for Zenodo release
+# Final bundle staging — large files for the Hugging Face release
 data/final/
 
-# Bundle outputs — go to S3/Zenodo, not GitHub
+# Bundle outputs — go to Hugging Face, not GitHub
 dist/rop_v*/
 
 # Checkpoint files from long-running GPU jobs
