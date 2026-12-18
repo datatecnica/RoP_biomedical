@@ -22,10 +22,11 @@ import csv
 import json
 import logging
 from pathlib import Path
-from uuid import uuid4
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+from rop.identifiers import rop_id
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s %(message)s")
 logger = logging.getLogger("amp_ingest")
@@ -57,9 +58,11 @@ def parse_amp_csv(filepath: Path) -> list[dict]:
             if source_authority == "AMP":
                 source_authority = "AMP (SysBio FAIRplex)"
 
-            # Build RoPElement-compatible record
+            collections = _parse_json_list(row.get("member_of_collections", "[]"))
+            # Build RoPElement-compatible record; rop_id from the accession, as for every source
             element = {
-                "rop_id": str(uuid4()),
+                "rop_id": rop_id(source_authority, source_code,
+                                 collection=collections[0] if collections else None),
                 "item": item[:255],  # Truncate to schema max
                 "description": description[:8000] if description else item,
                 "source_authority": source_authority,
@@ -77,7 +80,7 @@ def parse_amp_csv(filepath: Path) -> list[dict]:
                 "canonical_concept_id": row.get("canonical_concept_id", "").strip() or None,
                 "curation_status": row.get("curation_status", "under-review").strip(),
                 "alternate_names": row.get("alternate_names", "").strip() or None,
-                "member_of_collections": _parse_json_list(row.get("member_of_collections", "[]")),
+                "member_of_collections": collections,
                 "metadata_variants": _parse_json_dict(row.get("metadata_variants", "{}")),
                 "metadata_": _parse_json_dict(row.get("metadata_", "{}")),
                 "source_row_count": row.get("source_row_count", "1").strip() or "1",
