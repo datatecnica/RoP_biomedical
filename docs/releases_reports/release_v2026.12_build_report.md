@@ -4,7 +4,8 @@ Status: **private draft, not published.** Sections 1–6 describe the first
 logged build (run2); section 7 the rebuild after the review fixes (run4);
 section 8 the build from the raw layer (run6); section 9 the embedding
 evaluation of run6; section 10 the code-review fixes (run7) and the V8
-embedding (run7, the current release candidate). Built 2026-12-16/17 on branch
+embedding (run7); section 11 deprecated elements and the alternate-codes fix
+(run9, the current release candidate). Built 2026-12-16/18 on branch
 `release/v2026.12-pipeline`. Logs: `logs/v2026.12/run2/` (local stages) and
 `/work/v2026.12/logs/run2/gpu/` on HSRN (GPU stages; pod clock is UTC, one
 hour behind CET).
@@ -121,7 +122,8 @@ the May export produced (86 NINDS collections now, 290 before).
 OMOP vocabularies: NAACCR 22,688 → 39,739 (non-standard concepts kept, as
 decided); Nebraska Lexicon 4,187 → 0 (all deprecated in Athena); CVX, ABMS
 and six small vocabularies → 0 (not in the Athena request). Collections are
-identical to v2026.08 in membership counts.
+identical to v2026.08 in membership counts, except that PARTS is now named
+PART (section 11).
 
 Search text: clean recipe (name; up to 3 synonyms, none for project rows;
 description; no source names or codes). SapBERT, mean pooling, 512 tokens,
@@ -281,3 +283,82 @@ kept); run6 (V1) and run7 (V8) remain.
 
 Open: confirm V8 (run7) for the release; where to publish the draft for
 review (earlier releases are public on Hugging Face, `DataTecnica/RoP_biomedical`).
+
+## 11. Deprecated elements and alternate codes (run9)
+
+Two problems found after run7, both fixed in run9 (2026-12-18).
+
+**Alternate codes were empty.** v2026.08 had 46,811 alternate codes on 10,072
+elements; run2–run7 had none. Athena leaves `standard_concept` blank for
+non-standard concepts, DuckDB reads the blank as NULL, and the Maps-to filter
+`c1.standard_concept != 'S'` is never true for NULL, so the dedup step found
+0 Maps-to edges. The filter is now `IS DISTINCT FROM 'S'`
+(`scripts/sprint1_dedup_pass1.py`). Run9: 1,206,128 alternate codes on 77,952
+OMOP elements (NDC 1,006,237; RxNorm 54,580; Nebraska Lexicon 34,208; VANDF
+24,619; NAACCR 23,671; dm+d 13,102; ...).
+
+**Elements of v2026.08 disappeared without a trace.** 23,135 elements of
+v2026.08 (compared by `rop_id`) are not in this release. GOVERNANCE.md §4.2
+says published references must keep resolving, so they are now carried as
+deprecated rows (`rop/deprecations.py`, new stage `deprecated` after `merge`):
+
+- `is_active` false (new column; true for every other row);
+- `curation_status` 'deprecated';
+- `replaced_by_rop_id` (new column): the element that replaces it, when the
+  source names one that is in this release;
+- `metadata_.deprecation`: reason, last release (v2026.08), release that
+  removed it (v2026.12), all replacements and the relationship that gave
+  them, and the source evidence (Athena status and dates; OBO obsolescence
+  reason and tracker link; whether the code is still in the input).
+
+Why each left, read from this release's raw layer:
+
+| Reason | Elements | With replacement | Notes |
+|---|---:|---:|---|
+| deprecated at source | 20,866 | 4,561 | Athena 'D': NAACCR values (NAACCR v26, June 2026), Nebraska Lexicon (July 2026), some LOINC, VANDF, DRG |
+| replaced at source | 685 | 685 | Athena 'U', with "Concept replaced by" |
+| absent from source | 637 | 0 | 623 NINDS CDEs no longer in the export; 12 CDISC terms; 1 OMOP; 1 PhenX |
+| obsolete at source | 435 | 129 | Mondo 383 (306 out of scope, 77 merged), HPO 52 (all merged) |
+| no longer standard | 214 | 0 | still valid in Athena, now non-standard (mostly LOINC) |
+| vocabulary not in download | 210 | 0 | CVX, ABMS and six small vocabularies not requested from Athena |
+| collection renamed | 60 | 60 | project collection PARTS renamed PART (`rop/normalize/boutique.py`) |
+| error in previous release | 28 | 4 | 24 NINDS rows made from citation text, 3 garbled PhenX names, 1 malformed DUO id |
+| **Total** | **23,135** | **5,439** | |
+
+About 700 of the Athena ones were already deprecated before v2026.08 was
+built: v2026.08 shipped concepts that were invalid in its own Athena
+download. The `profile` stage now compares active rows only and reports the
+deprecated rows apart.
+
+Deprecated rows are embedded (`embeddings.npy` stays row-aligned with
+`elements.parquet`) but left out of the FAISS index: its ids are the row
+numbers of the active rows, so a search never returns a deprecated element.
+They are appended after the active rows, which keep run7's order.
+
+**Run9.** Full local build, all stages ok, 0 error findings; a second full
+build (run8 with a re-run from `merge`) gave the same tables. Compared with
+run7, the active rows are identical apart from `alternate_codes` and the
+build date. Relationships: 4,889,211 (run7 4,811,858); the 77,353 more are
+Athena relationships of deprecated concepts (value/schema links and Maps to
+toward current concepts), kept because both ends are now RoP elements.
+
+| | run7 | run9 |
+|---|---:|---:|
+| Elements | 1,371,406 | 1,394,541 |
+| Active | 1,371,406 | 1,371,406 |
+| Deprecated | 0 | 23,135 |
+| Elements with alternate codes | 0 | 77,952 |
+| Relationships | 4,811,858 | 4,889,211 |
+| Indexed vectors | 1,371,406 | 1,371,406 |
+
+GPU (A100): encoding 854 s, embed stage 1,004 s, package 10 s. The active
+rows' vectors equal run7's V8 vectors (min cosine 0.99999976 on 20,000 rows),
+so the search results of section 10 hold. On 2,000 sampled elements the run9
+index returns each at score ≥ 0.9999, exactly as the run7 index; deprecated
+vectors used as queries never return a deprecated row.
+
+Bundle `rop_v2026.12_run9` on HSRN (8.7 GB): elements.parquet `4cd73b39…`,
+embeddings.npy `a9bfbb25…`, embeddings.faiss `e2711934…`,
+relationships.parquet `6b133b2d…`; the manifest adds `active_cdes`,
+`deprecated_cdes` and `deprecated_by_source_authority`. Logs:
+`logs/v2026.12/run9/` (local) and `logs/v2026.12/run9/gpu/`.
