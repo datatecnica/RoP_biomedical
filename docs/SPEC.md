@@ -454,7 +454,7 @@ Distribution: Hugging Face dataset `DataTecnica/RoP_biomedical`. From v2026.12, 
 
 ### 8.2 ID stability
 
-Implemented (on `rop_id`): an element of the previous release that is missing from this release is kept as a deprecated row, with `is_active=false` and, when the source names a successor in this release, `replaced_by_rop_id` (§2.6.1). A `rop_id` from the previous release therefore still resolves to a row.
+Implemented (on `rop_id`): an element of the previous release that is missing from this release is kept as a deprecated row, with `is_active=false` and, when the source names a successor in this release, `replaced_by_rop_id` (§2.6.1). A `rop_id` from the previous release therefore still resolves to a row. Rows already deprecated in the previous release are copied unchanged, so a deprecation keeps its original reason, `last_release` and `removed_in`. Previous rows are matched by their stored `rop_id`; for v2026.08, whose `rop_id` column held a UUID on project rows only, it is computed from the source accession. Those v2026.08 UUIDs do not resolve in v2026.12.
 
 Planned (on `rop_accession`): minted `RoP:NNNNNNN` accessions that are never recycled. This needs a registry.
 

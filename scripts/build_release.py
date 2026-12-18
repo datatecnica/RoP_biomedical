@@ -323,15 +323,21 @@ def st_carryover(a, rd: Path, rec: dict) -> None:
     authorities = [AMP_AUTHORITY] + [auth for name, auth in CARRY_OVER_IF_MISSING.items()
                                      if (coll / f"carry_{name}.flag").exists()]
     con = duckdb.connect()
+    # Only rows active in the previous release are carried over; its deprecated rows are
+    # handled by the `deprecated` stage.
+    prev_cols = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{prev}')").fetchall()]
+    active_only = " AND coalesce(is_active, true)" if "is_active" in prev_cols else ""
+    drop = [c for c in ("is_active", "replaced_by_rop_id") if c in prev_cols]  # set again by `deprecated`
+    exclude = f"EXCLUDE ({', '.join(drop)}) " if drop else ""
     # Carried-over rows are brought to the element schema: v2026.08 wrote AMP with
     # curation_status 'reviewed' (not a CurationStatus) and NULL alternate_codes.
-    con.execute(f"COPY (SELECT * REPLACE ("
+    con.execute(f"COPY (SELECT * {exclude}REPLACE ("
                 f"CASE WHEN curation_status = 'reviewed' THEN 'expert-curated' ELSE curation_status END "
                 f"AS curation_status, "
                 f"COALESCE(alternate_codes, []::STRUCT(vocabulary VARCHAR, code VARCHAR)[]) AS alternate_codes, "
                 f"COALESCE(cardinality, 'single') AS cardinality) "
                 f"FROM read_parquet('{prev}') WHERE source_authority IN "
-                f"({', '.join('?' for _ in authorities)})) TO '{out}' (FORMAT PARQUET)", authorities)
+                f"({', '.join('?' for _ in authorities)}){active_only}) TO '{out}' (FORMAT PARQUET)", authorities)
     log.info("carried-over rows: curation_status 'reviewed' -> 'expert-curated', "
              "NULL alternate_codes -> [], NULL cardinality -> 'single'")
     counts = dict(con.execute(f"SELECT source_authority, count(*) FROM read_parquet('{out}') "
@@ -398,7 +404,11 @@ def st_deprecated(a, rd: Path, rec: dict) -> None:
     for k, n in rep["by_source_reason"].items():
         lvl = "warn" if k.endswith(("filtered_by_rop", "absent_from_source")) else "info"
         finding("deprecated", k, lvl, f"{n} elements of {last} deprecated ({k})")
-    log.info("deprecated rows: %s; with a replacement: %s", rep["deprecated"], rep["with_replacement"])
+    if rep["kept_from_previous"]:
+        finding("deprecated", "kept from previous", "info",
+                f"{rep['kept_from_previous']} rows already deprecated in {last} kept as they are")
+    log.info("deprecated rows: %s new, %s kept from %s; with a replacement: %s",
+             rep["deprecated"], rep["kept_from_previous"], last, rep["with_replacement"])
     rec.update(rep, sha256=sha256(final))
 
 
@@ -463,7 +473,8 @@ def st_profile(a, rd: Path, rec: dict) -> None:
         rec["deprecated_by_source"] = dict(dep)
         finding("profile", "deprecated rows", "info", f"{sum(c for _, c in dep)} deprecated rows kept",
                 by_source=dict(dep))
-    con.execute(f"CREATE VIEW o AS SELECT * FROM read_parquet('{old}')")
+    old_active = "is_active" in [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{old}')").fetchall()]
+    con.execute(f"CREATE VIEW o AS SELECT * FROM read_parquet('{old}')" + (" WHERE is_active" if old_active else ""))
     q = lambda s, p=None: con.execute(s, p or []).fetchall()
 
     by = q("""SELECT coalesce(a.s, b.s), coalesce(b.c, 0), coalesce(a.c, 0) FROM
