@@ -185,7 +185,7 @@ WHERE cr.relationship_id = 'Maps to'
   AND (cr.invalid_reason IS NULL OR cr.invalid_reason = '')
   AND c1.concept_code IS NOT NULL
   AND c2.concept_code IS NOT NULL
-  AND c1.standard_concept != 'S'  -- Only non-standard mapping to standard
+  AND c1.standard_concept IS DISTINCT FROM 'S'  -- non-standard: Athena leaves the field empty (NULL)
   AND c2.standard_concept = 'S'
 """
 
