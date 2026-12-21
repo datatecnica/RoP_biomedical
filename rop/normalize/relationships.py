@@ -41,8 +41,19 @@ def build(elements: Path, raw: dict[str, Path], out: Path) -> dict:
     import duckdb
     con = duckdb.connect()
     con.execute(f"CREATE VIEW el AS SELECT rop_id FROM read_parquet('{elements}') WHERE rop_id IS NOT NULL")
-    con.execute(f"""CREATE TABLE omop AS SELECT metadata_variants[1].omop_concept_id::VARCHAR AS concept_id, rop_id
-                    FROM read_parquet('{elements}') WHERE source_authority = 'OMOP'""")
+    # One element per concept_id. A deprecated row can share its concept_id with an active one
+    # (the concept's code changed, e.g. UCUM mosm/kg{H20} -> {H2O}): Athena's rows are about the
+    # concept as it is now, so they go to the active element; the old code points to it through
+    # replaced_by_rop_id. Deprecated concepts with no active element keep their relationships.
+    cols = {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{elements}')").fetchall()}
+    active = "coalesce(is_active, true)" if "is_active" in cols else "true"
+    con.execute(f"""CREATE TABLE omop AS
+                    SELECT metadata_variants[1].omop_concept_id::VARCHAR AS concept_id, rop_id
+                    FROM read_parquet('{elements}') WHERE source_authority = 'OMOP'
+                    QUALIFY count(*) OVER (PARTITION BY metadata_variants[1].omop_concept_id) = 1 OR {active}""")
+    shared = con.execute("SELECT count(*) FROM (SELECT concept_id FROM omop WHERE concept_id IS NOT NULL GROUP BY 1 HAVING count(*) > 1)").fetchone()[0]
+    if shared:
+        raise RuntimeError(f"{shared} OMOP concept_ids resolve to more than one element")
     parts, report = [], {}
 
     def snap(name: str) -> tuple[Path, str]:

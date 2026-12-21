@@ -442,7 +442,7 @@ subject_rop_id, relationship, qualifier, object_rop_id, annotations,
 source, raw_snapshot, raw_table, raw_row
 ```
 
-The relationship name, direction and annotations are kept verbatim from the source (Athena `relationship_id`, OBO tag, OWL property IRI, CDISC column). Where a source publishes both directions, both rows are kept. The only normalization is resolving each end to a `rop_id`. Relationships with an end outside RoP are not written; they stay in the raw layer. Run9 has 4,889,211 rows.
+The relationship name, direction and annotations are kept verbatim from the source (Athena `relationship_id`, OBO tag, OWL property IRI, CDISC column). Where a source publishes both directions, both rows are kept. The only normalization is resolving each end to a `rop_id`. An Athena concept_id resolves to one element: the active one when a deprecated row shares its concept_id (the concept's code changed). Relationships with an end outside RoP are not written; they stay in the raw layer. Run9 has 4,889,211 rows.
 
 ## 8. Versioning and Deprecation Policy
 
