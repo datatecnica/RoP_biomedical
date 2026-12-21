@@ -283,14 +283,16 @@ def build(elements: Path, previous: Path, raw_dirs: dict[str, Path], out: Path,
     names = [c[0] for c in cols]
     sel_cur = ", ".join(f'"{c}"' for c in names)
     # Previous rows are brought to the element schema as in the carryover stage: v2026.08 left
-    # item, cardinality and alternate_codes NULL on some project rows.
+    # item, cardinality and alternate_codes NULL on some project rows. A column added since the
+    # previous release is NULL on its deprecated rows.
     sel_dep = ", ".join({"metadata_": "CASE WHEN g.was_deprecated THEN g.metadata_ ELSE dm.metadata_ END",
                          "curation_status": "'deprecated'",
                          "rop_id": "g.rop_id",
                          "item": "coalesce(g.item, g.source_code)",
                          "cardinality": "coalesce(g.cardinality, 'single')",
                          "alternate_codes": "coalesce(g.alternate_codes, []::STRUCT(vocabulary VARCHAR, code VARCHAR)[])",
-                         }.get(c, f'g."{c}"') for c in names)
+                         }.get(c, f'g."{c}"' if c in prev_cols else f"CAST(NULL AS {t})")
+                        for c, t in ((c[0], c[1]) for c in cols))
     con.execute(f"""COPY (SELECT * EXCLUDE (_part, _ord) FROM (
         SELECT {sel_cur}, true AS is_active, CAST(NULL AS VARCHAR) AS replaced_by_rop_id,
                0 AS _part, file_row_number AS _ord

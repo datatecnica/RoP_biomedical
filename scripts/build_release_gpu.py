@@ -6,10 +6,13 @@ elements.parquet. Logs use the same format as the local stages (millisecond
 timestamps, file:line) and go to <log-dir>/build_gpu.log, with summary.json
 and findings.jsonl beside it.
 
-  embed    figure3_embedding_summary.py reembed: clean search_text
-           (rop.embed.clean_search_text), SapBERT, mean pooling, 512 tokens,
-           L2-normalised; IVF4096,Flat inner-product index, cells trained on GPU
-           With --search-text two_view: scripts/embed_two_view.py (V8), same output
+  embed    default (--search-text two_view): scripts/embed_two_view.py (V8),
+           active rows indexed, deprecated rows embedded but not indexed.
+           With --search-text clean: figure3_embedding_summary.py reembed (V1),
+           clean search_text (rop.embed.clean_search_text), SapBERT, mean pooling,
+           512 tokens, L2-normalised; IVF4096,Flat inner-product index, cells
+           trained on GPU. It indexes every row, so it refuses elements.parquet
+           with deprecated rows
   package  scripts/package_release.py: copies, checksums, manifest
 
 Usage:
@@ -42,7 +45,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--stages", default="embed,package")
     ap.add_argument("--batch", type=int, default=512)
-    ap.add_argument("--search-text", choices=["clean", "two_view"], default="clean",
+    ap.add_argument("--search-text", choices=["clean", "two_view"], default="two_view",
                     help="clean: one text per element (V1); two_view: name+synonyms and description "
                          "encoded separately and averaged (V8, scripts/embed_two_view.py)")
     a = ap.parse_args()

@@ -49,6 +49,7 @@ import json
 import logging
 import os
 import platform
+import re
 import subprocess
 import sys
 import time
@@ -401,6 +402,17 @@ def st_merge(a, rd: Path, rec: dict) -> None:
     rec["sha256"] = sha256(final)
 
 
+def previous_version(elements: Path) -> str:
+    """The release label (vYYYY.MM) of the previous release, from the manifest.json beside its elements.parquet."""
+    manifest = elements.parent / "manifest.json"
+    if not manifest.exists():
+        raise SystemExit(f"no manifest.json beside {elements}: cannot tell which release it is")
+    version = json.loads(manifest.read_text()).get("version")
+    if not re.fullmatch(r"v\d{4}\.\d{2}", str(version)):
+        raise SystemExit(f"{manifest}: version {version!r} is not of the form vYYYY.MM")
+    return version
+
+
 def st_deprecated(a, rd: Path, rec: dict) -> None:
     """Previous-release elements no longer present: carried as deprecated rows (rop/deprecations.py)."""
     import duckdb
@@ -411,7 +423,7 @@ def st_deprecated(a, rd: Path, rec: dict) -> None:
         log.info("elements.parquet already has deprecated rows (stage ran before); nothing to do")
         return
     snaps = json.loads((rd / "raw_snapshots.json").read_text())
-    last = a.previous_elements.parent.name  # .../rop_v2026.08/v2026.08/elements.parquet -> v2026.08
+    last = previous_version(a.previous_elements)
     tmp = final.with_suffix(".tmp.parquet")
     rep = build(final, a.previous_elements, {k: Path(v["dir"]) for k, v in snaps.items()}, tmp,
                 removed_in=f"v{a.version}", last_release=last)

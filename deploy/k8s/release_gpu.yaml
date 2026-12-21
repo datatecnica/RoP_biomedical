@@ -1,6 +1,6 @@
 # Embedding, index and packaging stages of a RoP release build (scripts/build_release.py
-# writes elements.parquet locally; this pod runs figure3_embedding_summary.py reembed and
-# scripts/package_release.py). NYU HSRN, namespace data-gatherer, A100 80GB.
+# writes elements.parquet locally; this pod runs scripts/embed_two_view.py (V8, the default
+# --search-text of build_release_gpu.py) and scripts/package_release.py). NYU HSRN, namespace data-gatherer, A100 80GB.
 # rop-pvc is ReadWriteOnce: no other pod may hold it on another node.
 #
 #   kubectl --context hsrn -n data-gatherer apply -f deploy/k8s/release_gpu.yaml

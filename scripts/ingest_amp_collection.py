@@ -21,12 +21,14 @@ import argparse
 import csv
 import json
 import logging
+import sys
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from rop.identifiers import rop_id
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from rop.identifiers import rop_id  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s %(message)s")
 logger = logging.getLogger("amp_ingest")
