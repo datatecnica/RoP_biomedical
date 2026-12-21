@@ -17,10 +17,10 @@ data/foundation/staging/*
 data/boutique/
 boutique-May4th2026/
 
-# Final bundle staging — large files for Zenodo release
+# Final bundle staging — large files for the Hugging Face release
 data/final/
 
-# Bundle outputs — go to S3/Zenodo, not GitHub
+# Bundle outputs — go to Hugging Face, not GitHub
 dist/rop_v*/
 
 # Checkpoint files from long-running GPU jobs
@@ -95,3 +95,13 @@ output/topics/*/*/*
 !output/topics/umap10d-dpmm/biolord-clean/names.csv
 !output/topics/umap-hdbscan/biolord-clean/names.csv
 output/topics/cluster_compare/*.pdf
+.licenses/
+
+# Release build runs (logs, staged parquets): local only
+runs/
+logs/
+# raw layer snapshots (rop/raw.py); Athena tables must not be redistributed
+data/raw/
+
+# Run-specific search-text ablation outputs (numbers are in docs/releases_reports/)
+output/search_text_ablation/v2026.12-*/

@@ -40,8 +40,12 @@ class TestNormalizePipeDelimited:
     def test_multiple_inputs(self):
         assert normalize_pipe_delimited("a|b", "b|c") == "a|b|c"
 
-    def test_tolerates_semicolons_and_commas(self):
-        assert normalize_pipe_delimited("a;b,c") == "a|b|c"
+    def test_commas_stay_inside_a_synonym(self):
+        # OBO and Athena synonyms are one name each; "lymphedema, hereditary, II" is one name
+        assert normalize_pipe_delimited("lymphedema, hereditary, II", "x; y") == "lymphedema, hereditary, II|x; y"
+
+    def test_split_on_for_delimited_fields(self):
+        assert normalize_pipe_delimited("a; b,c", split_on=(";",)) == "a|b,c"
 
     def test_none_inputs(self):
         assert normalize_pipe_delimited(None, "a", None) == "a"

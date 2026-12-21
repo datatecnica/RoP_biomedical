@@ -1,7 +1,8 @@
 # Project Status & Execution Plan
 
-**As of**: 5 December 2026
+**As of**: 18 December 2026 (plan written 5 December)
 **Current release**: v2026.08 (1,329,508 elements, 7 August 2026)
+**In preparation**: v2026.12, private draft (run9: 1,371,406 active elements plus 23,135 deprecated, 4,889,211 relationships, V8 search text), PR #4; see `docs/releases_reports/release_v2026.12_build_report.md`
 **Main deliverable**: *Scientific Data* Data Descriptor, "Harmonized biomedical common data elements with AI embeddings for federated data integration" (draft v0, 1 October 2026)
 
 The April 2026 version of this plan (a compressed calendar from foundation bundle to mega corpus, boutique evaluation and a methods paper in *npj Digital Medicine* or *JAMIA*) is superseded. The corpus is built and released. The work now is getting the Data Descriptor submitted and making sure the repository backs up every claim it makes.
@@ -20,7 +21,7 @@ The April 2026 version of this plan (a compressed calendar from foundation bundl
 | Anchors | 224 anchor elements in 13 themes |
 | Embeddings | SapBERT (`cambridgeltl/SapBERT-from-PubMedBERT-fulltext`), mean pooling, 512-token truncation, L2-normalized, **768 dimensions** |
 | Index | FAISS IVF4096,Flat, inner product, 10 probed cells by default |
-| Tests | 99 automated tests |
+| Tests | 105 automated tests |
 | Manuscript | Draft v0 complete except Figure 3, its summary values, and the open items in §3 |
 
 ### 1.2 What the April plan assumed that changed
@@ -31,7 +32,7 @@ The April 2026 version of this plan (a compressed calendar from foundation bundl
 | ~4,000 boutique CDEs | 2,910 curated project elements in v2026.04, plus 535 AMP elements in v2026.08 |
 | SapBERT at 384 dimensions | 768 dimensions; `docs/SPEC.md` and `migrations/001_rop_extension.sql` now say 768 |
 | 88 anchors in 8 tiers | 224 anchors in 13 themes |
-| v2026.10 imaging tier in Q4 2026 | Not released. See decision D3 in §5 |
+| v2026.10 imaging tier in Q4 2026 | Not released; imaging (DICOM, BIDS) is already Theme 7 of the anchors. v2026.12 is in preparation instead. See D3 in §5 |
 
 ---
 
@@ -81,7 +82,7 @@ Wk 5  (Jan 4–8)     FINALIZE AND SUBMIT
                     └─ Submit through SNAPP
 ```
 
-**Freeze rule until acceptance:** the manuscript describes v2026.08. Don't change files in the `v2026.08/` folder on Hugging Face. Any fix goes into a new release.
+**Freeze rule until acceptance:** the manuscript describes v2026.08. Never move or delete the `v2026.08` tag on Hugging Face (commit `5f8866ee8b`); any fix goes into a new release. The manuscript should cite the tag (`revision="v2026.08"`), not a path on `main`: publishing v2026.12 at the repo root removes the `v2026.08/` folder from `main`, and the files then remain available only through the tag.
 
 ---
 
@@ -122,6 +123,6 @@ Still open:
 
 - **D1. Title**: keep "AI embeddings" or fall back to "language model embeddings". Decide by Week 5.
 - **D2. Dataset author list**: which authors does the Hugging Face dataset citation (ref. 9) carry? Decide in Week 1 so the README, the manifest and the manuscript agree.
-- **D3. Next release timing**: the ROADMAP's v2026.10 imaging tier hasn't shipped. Either relabel the roadmap, or hold new releases until the descriptor is accepted so reviewers see a stable target.
+- **D3. Next release timing**: the ROADMAP's v2026.10 imaging tier hasn't shipped. v2026.12 is built as a private draft (PR #4). Decide whether to publish it before submission or hold it so reviewers see a stable target; either way the manuscript cites the `v2026.08` tag.
 - **D4. Companion paper**: is the coverage analysis or the schema retriever a separate paper, and who leads it?
 - **D5. Licensing for derived models**: the data is CC BY-NC 4.0. Decide whether models trained on RoP (for example the schema retriever) may ship outside DataTecnica.

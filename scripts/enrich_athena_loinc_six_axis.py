@@ -170,7 +170,9 @@ def run_six_axis_recovery(
 
     # Stream to parquet — avoids materializing in memory
     import pyarrow.parquet as pq
-    arrow_reader = result.fetch_record_batch()
+    # DuckDB >= 1.4 renamed fetch_record_batch() to to_arrow_reader().
+    arrow_reader = (result.to_arrow_reader() if hasattr(result, "to_arrow_reader")
+                    else result.fetch_record_batch())
     arrow_table = arrow_reader.read_all()
     n_rows = arrow_table.num_rows
     pq.write_table(arrow_table, out_path, compression="snappy")

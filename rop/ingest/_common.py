@@ -180,7 +180,17 @@ def git_clone(
 
     dest = Path(dest)
     if dest.exists() and not overwrite:
-        head = _git_head_sha(dest)
+        # dest must be a repository of its own: without dest/.git, `git -C dest`
+        # would find an enclosing repository (rop_build) and report its HEAD.
+        head = ""
+        if (dest / ".git").exists():
+            try:
+                head = _git_head_sha(dest)
+            except subprocess.CalledProcessError:
+                pass
+        if not head or not any(f for f in dest.iterdir() if f.name != ".git"):
+            raise RuntimeError(f"{dest} exists but is not a complete git clone; delete it and retry")
+        logger.info("git clone %s: using existing clone %s at %s", repo_url, dest, head)
         size = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
         return DownloadResult(
             source_name=dest.name,
@@ -208,8 +218,22 @@ def git_clone(
     if branch:
         cmd += ["--branch", branch]
     cmd += ["--", repo_url, str(dest)]
-    logger.info("git clone %s → %s", repo_url, dest)
-    subprocess.run(cmd, check=True, capture_output=True, timeout=300)
+    import os
+    timeout = int(os.environ.get("ROP_GIT_CLONE_TIMEOUT", "1800"))
+    logger.info("git clone %s → %s (timeout %ds)", repo_url, dest, timeout)
+    try:
+        r = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=timeout)
+        if r.stderr.strip():
+            logger.debug("git clone stderr: %s", r.stderr.strip()[-2000:])
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        err = getattr(exc, "stderr", None)
+        logger.error("git clone %s failed: %s; stderr: %s", repo_url, exc,
+                     (err.decode() if isinstance(err, bytes) else err or "")[-2000:])
+        # A partial clone must not be mistaken for a cached one on the next run.
+        if dest.exists():
+            shutil.rmtree(dest, ignore_errors=True)
+            logger.warning("removed partial clone %s", dest)
+        raise
 
     head = _git_head_sha(dest)
     size = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
@@ -377,35 +401,49 @@ def extract_archive(archive_path: Path, dest_dir: Path) -> Path:
 # Parse layer — common normalizations
 # ---------------------------------------------------------------------------
 
-def normalize_pipe_delimited(*candidates: str | None) -> str | None:
-    """Combine multiple synonym-list strings into a single pipe-delimited
-    string with deduplication and stripping. Used for alternate_names.
+from rop.normalize.text import normalize_pipe_delimited  # noqa: E402,F401  (moved; re-exported)
+
+
+from rop.normalize.text import normalize_id  # noqa: E402,F401  (moved; re-exported)
+
+
+def parse_owl_classes(path: Path | str) -> Iterator[dict[str, Any]]:
+    """Yield one dict per named owl:Class in an RDF/XML OWL file (stdlib only).
+
+    Keys: id (oboInOwl:id, else derived from the IRI: DUO_0000006 -> DUO:0000006),
+    name (rdfs:label, English preferred), definition (IAO:0000115), synonyms
+    (oboInOwl:has*Synonym), shorthand, is_obsolete ("true" when owl:deprecated).
+    Imported classes are yielded too; callers filter by prefix.
     """
-    seen: set[str] = set()
-    out: list[str] = []
-    for cand in candidates:
-        if not cand:
+    import xml.etree.ElementTree as ET
+    ns = {"rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+          "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+          "owl": "http://www.w3.org/2002/07/owl#",
+          "obo": "http://purl.obolibrary.org/obo/",
+          "oboInOwl": "http://www.geneontology.org/formats/oboInOwl#"}
+    lang = "{http://www.w3.org/XML/1998/namespace}lang"
+
+    def texts(el, tag):
+        found = el.findall(tag, ns)
+        en = [f.text.strip() for f in found if f.text and f.get(lang) in (None, "en")]
+        return en
+
+    root = ET.parse(path).getroot()
+    for cls in root.findall("owl:Class", ns):
+        iri = cls.get(f"{{{ns['rdf']}}}about")
+        if not iri:
             continue
-        # Tolerate input using comma, semicolon, or pipe
-        for sep in (";", ","):
-            cand = cand.replace(sep, "|")
-        for tok in cand.split("|"):
-            tok = tok.strip()
-            if tok and tok not in seen:
-                seen.add(tok)
-                out.append(tok)
-    return "|".join(out) if out else None
-
-
-def normalize_id(raw: str) -> str:
-    """Strip whitespace, normalize case for vocabulary IDs.
-    Examples: 'HP:0001234 ' → 'HP:0001234'; 'mondo:0005180' → 'MONDO:0005180'.
-    """
-    raw = raw.strip()
-    if ":" in raw:
-        prefix, rest = raw.split(":", 1)
-        return f"{prefix.upper()}:{rest}"
-    return raw
+        ids = texts(cls, "oboInOwl:id")
+        local = iri.rsplit("/", 1)[-1]
+        term_id = ids[0] if ids else (local.replace("_", ":", 1) if "_" in local else local)
+        labels = texts(cls, "rdfs:label")
+        syns = [t for tag in ("hasExactSynonym", "hasRelatedSynonym", "hasNarrowSynonym", "hasBroadSynonym")
+                for t in texts(cls, f"oboInOwl:{tag}")]
+        dep = texts(cls, "owl:deprecated")
+        yield {"id": term_id, "iri": iri, "name": labels[0] if labels else "",
+               "definition": (texts(cls, "obo:IAO_0000115") or [None])[0],
+               "synonyms": syns, "shorthand": (texts(cls, "oboInOwl:shorthand") or [None])[0],
+               "is_obsolete": "true" if dep and dep[0].lower() == "true" else "false"}
 
 
 # OBO file parser — minimal, handles the term-stanza fields we care about.
@@ -416,87 +454,14 @@ def parse_obo(path: Path | str) -> Iterator[dict[str, Any]]:
     Captures: id, name, def, synonym, xref, is_a, is_obsolete, replaced_by.
     Multi-valued fields (synonym, xref, is_a) are returned as lists.
     """
-    path = Path(path)
-    current: dict[str, Any] | None = None
-    in_term = False
-
-    with path.open(encoding="utf-8") as f:
-        for raw_line in f:
-            line = raw_line.rstrip("\n").strip()
-            if not line:
-                if current is not None:
-                    yield current
-                    current = None
-                in_term = False
-                continue
-
-            if line == "[Term]":
-                if current is not None:
-                    yield current
-                current = {"_kind": "Term"}
-                in_term = True
-                continue
-
-            if line.startswith("[") and line.endswith("]"):
-                # Other stanza types (Typedef, Instance) — ignore for now
-                if current is not None:
-                    yield current
-                    current = None
-                in_term = False
-                continue
-
-            if not in_term or current is None:
-                continue
-
-            if ": " not in line:
-                continue
-            key, _, value = line.partition(": ")
-
-            # Inline comments after the value are stripped
-            value = re.sub(r"\s*!\s*.*$", "", value).strip()
-
-            if key in ("synonym", "xref", "is_a", "alt_id", "subset",
-                      "property_value", "consider", "intersection_of"):
-                current.setdefault(key, []).append(value)
-            else:
-                current[key] = value
-
-        if current is not None:
-            yield current
+    with Path(path).open(encoding="utf-8") as f:
+        yield from parse_obo_lines(f)
 
 
-def obo_extract_synonyms(term: dict[str, Any]) -> list[str]:
-    """Pull synonym strings out of an OBO term dict, stripping the OBO scope tags."""
-    out = []
-    for s in term.get("synonym", []):
-        # OBO synonyms look like: "Synonym name" EXACT [SOURCE:CODE]
-        m = re.match(r'^"([^"]+)"', s)
-        if m:
-            out.append(m.group(1))
-    return out
+from rop.normalize.obo import (  # noqa: E402,F401  (moved; re-exported)
+    obo_extract_definition, obo_extract_synonyms, obo_extract_xrefs, parse_obo_lines,
+)
 
-
-def obo_extract_xrefs(term: dict[str, Any]) -> list[str]:
-    """Pull database cross-references from xref lines."""
-    out = []
-    for x in term.get("xref", []):
-        # xref values look like: 'OMIM:168600' or 'MESH:D010300 "Parkinson Disease"'
-        x = x.split(" ")[0].rstrip(",")
-        if ":" in x:
-            out.append(normalize_id(x))
-    return out
-
-
-def obo_extract_definition(term: dict[str, Any]) -> str:
-    """Pull the definition string out of an OBO term, stripping citation."""
-    raw = term.get("def", "")
-    m = re.match(r'^"([^"]+)"', raw)
-    return m.group(1) if m else raw
-
-
-# ---------------------------------------------------------------------------
-# Build layer — common RoPElement scaffolding
-# ---------------------------------------------------------------------------
 
 def build_alternate_codes_jsonb(
     primary: tuple[str, str] | None,
