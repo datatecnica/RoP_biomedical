@@ -40,7 +40,7 @@ def build(elements: Path, raw: dict[str, Path], out: Path) -> dict:
     """elements: normalized elements.parquet; raw: source -> snapshot directory."""
     import duckdb
     con = duckdb.connect()
-    con.execute(f"CREATE VIEW el AS SELECT rop_id FROM read_parquet('{elements}')")
+    con.execute(f"CREATE VIEW el AS SELECT rop_id FROM read_parquet('{elements}') WHERE rop_id IS NOT NULL")
     con.execute(f"""CREATE TABLE omop AS SELECT metadata_variants[1].omop_concept_id::VARCHAR AS concept_id, rop_id
                     FROM read_parquet('{elements}') WHERE source_authority = 'OMOP'""")
     parts, report = [], {}

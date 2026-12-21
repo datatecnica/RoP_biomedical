@@ -286,7 +286,10 @@ def _bids(schema_dir: Path):
         import yaml
         rows = []
         for f in files:
-            data = yaml.safe_load(f.read_text(encoding="utf-8"))
+            try:
+                data = yaml.safe_load(f.read_text(encoding="utf-8"))
+            except yaml.YAMLError as exc:
+                raise ValueError(f"BIDS schema file does not parse: {f}") from exc
             rel = str(f.relative_to(schema_dir))
             if isinstance(data, dict):
                 for key, value in data.items():

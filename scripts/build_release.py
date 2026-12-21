@@ -394,6 +394,8 @@ def st_merge(a, rd: Path, rec: dict) -> None:
     if dups or missing:
         finding("merge", "rop_id", "error", f"rop_id not unique or missing: {n - ids} duplicates, "
                 f"{missing} missing", examples=dups)
+        raise RuntimeError(f"rop_id not unique or missing: {n - ids} duplicates, {missing} missing; "
+                           f"examples {dups[:5]}")
     rec["rows"] = n
     rec["rop_id_distinct"] = ids
     rec["sha256"] = sha256(final)

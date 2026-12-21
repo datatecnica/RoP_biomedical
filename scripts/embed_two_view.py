@@ -124,14 +124,13 @@ def main() -> None:
     idx_s = time.time() - t0
 
     link = out / "elements.parquet"
+    # A link left by an earlier run into the same --out: never write through it or reuse it.
+    if link.is_symlink() or link.exists():
+        link.unlink()
     if a.limit:
         duckdb.sql(f"COPY (SELECT * EXCLUDE (file_row_number) FROM read_parquet('{src}', file_row_number=true) "
                    f"WHERE file_row_number < {a.limit} ORDER BY file_row_number) TO '{link}' (FORMAT parquet)")
     else:
-        # Always point at this run's input: a link left by an earlier run into the same --out
-        # would pair these vectors with another table.
-        if link.is_symlink() or link.exists():
-            link.unlink()
         os.symlink(src, link)
     (out / "reembed.json").write_text(json.dumps({
         "step": "embed_two_view", "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
