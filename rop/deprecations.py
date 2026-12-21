@@ -155,7 +155,7 @@ def build(elements: Path, previous: Path, raw_dirs: dict[str, Path], out: Path,
         lines = con.execute(f"""SELECT id, tag, value FROM read_parquet('{raw_dirs[src]}/obo_lines.parquet')
                                 WHERE stanza = 'Term' AND id IN (SELECT id FROM ids)
                                 AND tag IN ('is_obsolete', 'replaced_by', 'consider', 'property_value', 'name')
-                                ORDER BY _row""").fetchall()
+                                ORDER BY _row::BIGINT""").fetchall()  # raw columns are strings: sort as numbers, in file order
         # A term merged into another has no stanza of its own: its id is an alt_id of the kept term.
         merged_into = dict(con.execute(f"""SELECT trim(value), id FROM read_parquet('{raw_dirs[src]}/obo_lines.parquet')
                                           WHERE stanza = 'Term' AND tag = 'alt_id'

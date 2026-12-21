@@ -183,7 +183,7 @@ The reason is read from the raw layer of this release, not guessed:
 | `error_in_previous_release` | the previous row was a parsing error |
 | `filtered_by_rop` | still in the source and valid; RoP dropped it |
 
-OMOP replacements come from "Concept replaced by", then "Maps to". HPO and Mondo replacements come from `replaced_by` and `consider`.
+OMOP replacements come from "Concept replaced by", then "Maps to". HPO and Mondo replacements come from `replaced_by` (the tag, or the IAO:0100001 property), in file order, or from the term the obsolete id is now an `alt_id` of. `consider` names a suggestion, not a successor: it is kept in `source_evidence` and never sets `replaced_by_rop_id`.
 
 Deprecated rows are appended after the active rows. They have vectors in `embeddings.npy` but are not in the FAISS index, so a search never returns them.
 
@@ -442,7 +442,7 @@ subject_rop_id, relationship, qualifier, object_rop_id, annotations,
 source, raw_snapshot, raw_table, raw_row
 ```
 
-The relationship name, direction and annotations are kept verbatim from the source (Athena `relationship_id`, OBO tag, OWL property IRI, CDISC column). Where a source publishes both directions, both rows are kept. The only normalization is resolving each end to a `rop_id`. An Athena concept_id resolves to one element: the active one when a deprecated row shares its concept_id (the concept's code changed). Relationships with an end outside RoP are not written; they stay in the raw layer. Run9 has 4,889,211 rows.
+The relationship name, direction and annotations are kept verbatim from the source (Athena `relationship_id`, OBO tag, OWL property IRI, CDISC column). Where a source publishes both directions, both rows are kept. The only normalization is resolving each end to a `rop_id`. An Athena concept_id resolves to one element: the active one when a deprecated row shares its concept_id (the concept's code changed); when every row with that concept_id is deprecated, the most recently deprecated one (latest `removed_in`). Two active elements with one concept_id stop the build. Relationships with an end outside RoP are not written; they stay in the raw layer. Run9 has 4,889,211 rows.
 
 ## 8. Versioning and Deprecation Policy
 

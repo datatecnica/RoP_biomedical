@@ -44,16 +44,23 @@ def build(elements: Path, raw: dict[str, Path], out: Path) -> dict:
     # One element per concept_id. A deprecated row can share its concept_id with an active one
     # (the concept's code changed, e.g. UCUM mosm/kg{H20} -> {H2O}): Athena's rows are about the
     # concept as it is now, so they go to the active element; the old code points to it through
-    # replaced_by_rop_id. Deprecated concepts with no active element keep their relationships.
+    # replaced_by_rop_id. A concept with no active element keeps its relationships on its most
+    # recently deprecated row (latest removed_in), the head of its replaced_by chain.
     cols = {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{elements}')").fetchall()}
     active = "coalesce(is_active, true)" if "is_active" in cols else "true"
-    con.execute(f"""CREATE TABLE omop AS
-                    SELECT metadata_variants[1].omop_concept_id::VARCHAR AS concept_id, rop_id
-                    FROM read_parquet('{elements}') WHERE source_authority = 'OMOP'
-                    QUALIFY count(*) OVER (PARTITION BY metadata_variants[1].omop_concept_id) = 1 OR {active}""")
-    shared = con.execute("SELECT count(*) FROM (SELECT concept_id FROM omop WHERE concept_id IS NOT NULL GROUP BY 1 HAVING count(*) > 1)").fetchone()[0]
+    removed = ("json_extract_string(metadata_, '$.deprecation.removed_in')"
+               if "metadata_" in cols else "NULL")
+    con.execute(f"""CREATE TABLE omop_all AS
+                    SELECT metadata_variants[1].omop_concept_id::VARCHAR AS concept_id, rop_id,
+                           {active} AS active, {removed} AS removed_in
+                    FROM read_parquet('{elements}') WHERE source_authority = 'OMOP'""")
+    shared = con.execute("""SELECT count(*) FROM (SELECT concept_id FROM omop_all
+                            WHERE concept_id IS NOT NULL AND active GROUP BY 1 HAVING count(*) > 1)""").fetchone()[0]
     if shared:
-        raise RuntimeError(f"{shared} OMOP concept_ids resolve to more than one element")
+        raise RuntimeError(f"{shared} OMOP concept_ids resolve to more than one active element")
+    con.execute("""CREATE TABLE omop AS SELECT concept_id, rop_id FROM omop_all WHERE concept_id IS NOT NULL
+                   QUALIFY row_number() OVER (PARTITION BY concept_id
+                                              ORDER BY active DESC, removed_in DESC NULLS LAST, rop_id) = 1""")
     parts, report = [], {}
 
     def snap(name: str) -> tuple[Path, str]:
