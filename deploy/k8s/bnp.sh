@@ -29,7 +29,7 @@ case "${1:?pod | install | push | run | fit | delete}" in
     ;;
   install)
     $K exec rop-bnp -- sh -c "set -e; mkdir -p /work/julia; cd /work/julia
-      [ -x julia-1.6.7/bin/julia ] || { /work/venv/bin/python -c 'import urllib.request as u; u.urlretrieve(\"https://julialang-s3.julialang.org/bin/linux/x64/1.6/julia-1.6.7-linux-x86_64.tar.gz\", \"julia.tgz\")'; tar xzf julia.tgz; rm julia.tgz; }
+      [ -x julia-1.6.7/bin/julia ] || { python -c 'import urllib.request as u; u.urlretrieve(\"https://julialang-s3.julialang.org/bin/linux/x64/1.6/julia-1.6.7-linux-x86_64.tar.gz\", \"julia.tgz\")'; tar xzf julia.tgz; rm julia.tgz; }
       $JL ./julia-1.6.7/bin/julia -e 'using Pkg; Pkg.add(name=\"NearestNeighbors\", version=\"0.4.13\"); Pkg.pin(\"NearestNeighbors\");
         Pkg.add(name=\"DPMMSubClusters\", version=\"0.1.13\"); Pkg.add(\"NPZ\"); using DPMMSubClusters, NPZ; println(\"ok\")'"
     ;;

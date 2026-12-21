@@ -53,6 +53,10 @@ def load(elements: str) -> pd.DataFrame:
     import duckdb
     c = duckdb.connect()
     c.execute("SET enable_progress_bar = false")
+    cols = {r[0] for r in c.execute(f"DESCRIBE SELECT * FROM read_parquet('{elements}')").fetchall()}
+    # Deprecated rows (v2026.12+) are not in the search index: keep them out of the corpus.
+    # row_idx stays the row number in elements.parquet.
+    active = "WHERE coalesce(is_active, true)" if "is_active" in cols else ""
     return c.execute(f"""
         SELECT file_row_number AS row_idx, source_authority AS authority, source_code, item, description,
                alternate_names, item_type, unit_of_measure, "values" AS vals, canonical_concept_id,
@@ -61,7 +65,7 @@ def load(elements: str) -> pd.DataFrame:
                member_of_collections[1] AS collection,
                list_concat(coalesce(metadata_variants[1].hpo_xrefs, []),
                            coalesce(metadata_variants[1].mondo_xrefs, [])) AS xrefs
-        FROM read_parquet('{elements}', file_row_number = true) ORDER BY file_row_number""").df()
+        FROM read_parquet('{elements}', file_row_number = true) {active} ORDER BY file_row_number""").df()
 
 
 def pairs(df: pd.DataFrame, hp_umls: str | None = None) -> pd.DataFrame:
@@ -71,6 +75,10 @@ def pairs(df: pd.DataFrame, hp_umls: str | None = None) -> pd.DataFrame:
     HPO releases after v2026.08 no longer carry UMLS xrefs in hp.obo; with this
     file the HPO side of the umls set comes from the mapping set instead."""
     edges = []
+
+    def rows_by_code(auth: str) -> dict[str, list[int]]:
+        g = df[df.authority == auth]
+        return g.groupby("source_code").row_idx.agg(list).to_dict()
     c = df.dropna(subset=["canonical_concept_id"])
     for _, g in c.groupby("canonical_concept_id"):
         if g.authority.nunique() > 1:
@@ -79,26 +87,23 @@ def pairs(df: pd.DataFrame, hp_umls: str | None = None) -> pd.DataFrame:
     x = df[["row_idx", "authority", "xrefs"]].explode("xrefs").dropna(subset=["xrefs"])
     if hp_umls:
         m = pd.read_parquet(hp_umls, columns=["subject_id", "object_id"]).dropna()
-        hp_rows = df[df.authority == "HPO"].set_index("source_code").row_idx
-        m = m[m.object_id.isin(hp_rows.index)]
-        extra = pd.DataFrame({"row_idx": hp_rows[m.object_id].to_numpy(), "authority": "HPO",
+        hp_rows = rows_by_code("HPO")
+        m = m[m.object_id.isin(hp_rows)].assign(row_idx=lambda d: d.object_id.map(hp_rows)).explode("row_idx")
+        extra = pd.DataFrame({"row_idx": m.row_idx.astype(int).to_numpy(), "authority": "HPO",
                               "xrefs": "UMLS:" + m.subject_id.str.split(":", n=1).str[1].to_numpy()})
         x = pd.concat([x[~((x.authority == "HPO") & x.xrefs.str.startswith("UMLS:"))], extra],
                       ignore_index=True)
     x[["pfx", "code"]] = x.xrefs.str.split(":", n=1, expand=True)
-    hpo = df[df.authority == "HPO"].set_index("source_code").row_idx
+    hpo = rows_by_code("HPO")
     m = x[(x.authority == "Mondo") & (x.pfx == "HP")]
-    edges += [(a, int(hpo["HP:" + k]), "mondo-hpo") for a, k in zip(m.row_idx, m.code) if "HP:" + k in hpo.index]
+    edges += [(a, int(b), "mondo-hpo") for a, k in zip(m.row_idx, m.code) for b in hpo.get("HP:" + k, [])]
     u = x[x.pfx == "UMLS"]
     for _, g in u.groupby("code"):
         h, d = g[g.authority == "HPO"].row_idx, g[g.authority == "Mondo"].row_idx
         edges += [(a, b, "umls") for a in h for b in d]
-    cd = df[df.authority == "CDISC"].set_index("source_code").row_idx
+    cd = rows_by_code("CDISC")
     n = x[x.pfx == "NCIT"]
-    for a, k in zip(n.row_idx, n.code):
-        if k in cd.index:
-            v = cd[k]
-            edges += [(a, int(b), "ncit-cdisc") for b in (v if isinstance(v, pd.Series) else [v])]
+    edges += [(a, int(b), "ncit-cdisc") for a, k in zip(n.row_idx, n.code) for b in cd.get(k, [])]
     e = pd.DataFrame(edges, columns=["a", "b", "set"]).drop_duplicates(["a", "b"])
     # dev/test split by connected component, so no equivalent sits on both sides
     parent: dict[int, int] = {}
@@ -237,31 +242,36 @@ def vectors(name, rows, sub, enc):
 # ----------------------------------------------------------------------- scoring
 
 def recall(V, rows, e, device, ks=(1, 10, 64)):
+    """One row per query element with set 'all' (a hit is any of its equivalents), then one row
+    per (query, set) it belongs to (a hit is an equivalent from that set). Splits are by
+    connected component, so all of an element's pairs share its split."""
     import torch
     pos = pd.Series(np.arange(len(rows)), index=rows)
     tgt: dict[int, set] = {}
-    for a, b in zip(e.a, e.b):
-        tgt.setdefault(a, set()).add(b)
-        tgt.setdefault(b, set()).add(a)
-    meta = {}
-    for s in ("dev", "test"):
-        for a, b, st in e[e.split == s][["a", "b", "set"]].itertuples(index=False):
-            meta[a] = meta[b] = (s, st)
+    by_set: dict[tuple[int, str], set] = {}
+    split = {}
+    for a, b, st, sp in e[["a", "b", "set", "split"]].itertuples(index=False):
+        for x, y in ((a, b), (b, a)):
+            tgt.setdefault(x, set()).add(y)
+            by_set.setdefault((x, st), set()).add(y)
+            split[x] = sp
     q = np.array(sorted(tgt))
     C = torch.from_numpy(V).to(device).half()
-    hits = np.zeros((len(q), len(ks)), bool)
+    top_of = {}
     for i in range(0, len(q), 1024):
         qi = q[i:i + 1024]
         S = torch.from_numpy(V[pos[qi].to_numpy()]).to(device).half() @ C.T
         S[torch.arange(len(qi)), torch.from_numpy(pos[qi].to_numpy()).to(device)] = -9  # drop self
         top = S.topk(max(ks), dim=1).indices.cpu().numpy()
         for j, a in enumerate(qi):
-            found = rows[top[j]]
-            t = tgt[a]
-            hits[i + j] = [bool(t & set(found[:k])) for k in ks]
-    out = pd.DataFrame(hits, columns=[f"r@{k}" for k in ks])
-    out["split"] = [meta[a][0] for a in q]
-    out["set"] = [meta[a][1] for a in q]
+            top_of[a] = rows[top[j]]
+    recs = [(a, split[a], "all", tgt[a]) for a in q]
+    recs += [(a, split[a], st, t) for (a, st), t in sorted(by_set.items())]
+    out = pd.DataFrame([[bool(t & set(top_of[a][:k])) for k in ks] for a, _, _, t in recs],
+                       columns=[f"r@{k}" for k in ks])
+    out["query"] = [r[0] for r in recs]
+    out["split"] = [r[1] for r in recs]
+    out["set"] = [r[2] for r in recs]
     return out
 
 
@@ -373,15 +383,18 @@ def main() -> None:
         row = {"recipe": name}
         for sp in ("dev", "test"):
             for k in ("r@1", "r@10", "r@64"):
-                row[f"{sp}_{k}"] = round(float(h[h.split == sp][k].mean()), 4)
-        for st, g in h[h.split == "test"].groupby("set"):
+                row[f"{sp}_{k}"] = round(float(h[(h.split == sp) & (h.set == "all")][k].mean()), 4)
+        for st, g in h[(h.split == "test") & (h.set != "all")].groupby("set"):
             row[f"test_r@10_{st}"] = round(float(g["r@10"].mean()), 4)
         np.save(out / f"sample_{name}.npy", V[spos].astype("float16"))
         probe(V, rows, sub, a.device).to_parquet(out / f"probe_{name}.parquet", index=False)
         if not a.no_mixing:
             row.update(mixing(V[spos], s))
         log(f"  {row}")
-        pd.DataFrame([row]).to_csv(res_path, mode="a", header=not res_path.exists(), index=False)
+        # Rewrite the whole file: a row's columns depend on --no-mixing, so appending could
+        # put values under the wrong header.
+        old = pd.read_csv(res_path) if res_path.exists() else pd.DataFrame()
+        pd.concat([old, pd.DataFrame([row])], ignore_index=True).to_csv(res_path, index=False)
     log("done")
 
 

@@ -39,25 +39,44 @@ def build(clusters: Path, elements: Path, title: str, max_chars: int) -> str:
 
     srcs = sorted(a.authority.unique())
     sidx = {s: i for i, s in enumerate(srcs)}
+    labels = sorted(int(k) for k in a.cluster.unique())
+    stale = sorted(set(names.index.astype(int)) - set(labels))
+    if stale:
+        raise SystemExit(f"names.csv lists clusters that clusters.parquet does not have: {stale[:10]}")
     themes = sorted(names.theme.fillna("none").unique(), key=lambda s: (s == "none", s))
+    if "none" not in themes:
+        themes.append("none")
     tidx = {s: i for i, s in enumerate(themes)}
-    order = np.random.default_rng(0).permutation(int(a.cluster.max()) + 1)
+    order = np.random.default_rng(0).permutation(max(labels) + 1 if labels[-1] >= 0 else 1)
+    size = a.cluster.value_counts()
+
+    def text(v) -> str:
+        return v if isinstance(v, str) else ""
 
     cl = []
-    for k, r in names.iterrows():
-        ph = phrases.centroid_phrases.get(k, "")
-        ph = "; ".join(p.split(" (")[0] for p in str(ph).split("; ")[:8]) if isinstance(ph, str) else ""
-        cl.append({"id": int(k), "name": r["name"], "theme": tidx[r.theme if isinstance(r.theme, str) else "none"],
-                   "n": int(r.n), "sources": r.sources, "cohesion": round(float(r.cohesion), 3),
-                   "mixed": r.coherence == "mixed", "phrases": ph,
-                   "color": PALETTE[order[k] % len(PALETTE)]})
+    for k in labels:
+        ph = text(phrases.centroid_phrases.get(k, ""))
+        ph = "; ".join(p.split(" (")[0] for p in ph.split("; ")[:8]) if ph else ""
+        if k in names.index:
+            r = names.loc[k]
+            coh = float(r.cohesion) if pd.notna(r.cohesion) else None
+            cl.append({"id": k, "name": text(r["name"]) or f"Cluster {k}",
+                       "theme": tidx[text(r.theme) or "none"], "n": int(r.n), "sources": text(r.sources),
+                       "cohesion": None if coh is None else round(coh, 3),
+                       "mixed": r.coherence == "mixed", "phrases": ph,
+                       "color": PALETTE[order[k] % len(PALETTE)]})
+        else:  # noise (-1) or a cluster names.csv does not name
+            cl.append({"id": k, "name": "Noise (no cluster)" if k < 0 else f"Unnamed cluster {k}",
+                       "theme": tidx["none"], "n": int(size[k]), "sources": "", "cohesion": None,
+                       "mixed": False, "phrases": ph,
+                       "color": "#cccccc" if k < 0 else PALETTE[order[k] % len(PALETTE)]})
     data = {
         "title": title,
         "x": np.round(a.x.to_numpy(), 3).tolist(), "y": np.round(a.y.to_numpy(), 3).tolist(),
         "c": a.cluster.astype(int).tolist(), "s": [sidx[s] for s in a.authority], "item": items,
         "sources": srcs, "themes": themes, "clusters": cl,
     }
-    return TEMPLATE.replace("__TITLE__", title).replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
+    return TEMPLATE.replace("__TITLE__", title).replace("__DATA__", json.dumps(data, separators=(",", ":"), allow_nan=False).replace("</", "<\\/"))
 
 
 TEMPLATE = r"""<!DOCTYPE html>
@@ -175,7 +194,7 @@ function select(id,zoom){sel=id;grid=null;
  if(id===null){det.style.display='none';draw();return;}const c=C.get(id),m=med.get(id);
  if(zoom){fit(m[2],m[3],m[4],m[5],120);}
  det.innerHTML=`<h2>${esc(c.name)}</h2><dl><dt>Cluster</dt><dd>${c.id}${c.mixed?' (mixed topics)':''}</dd><dt>Theme</dt><dd>${esc(D.themes[c.theme])}</dd>
- <dt>Elements</dt><dd>${c.n.toLocaleString()} in the sample</dd><dt>Cohesion</dt><dd>${c.cohesion}</dd><dt>Sources</dt><dd>${esc(c.sources)}</dd><dt>Centroid phrases</dt><dd>${esc(c.phrases)}</dd></dl>`;
+ <dt>Elements</dt><dd>${c.n.toLocaleString()} in the sample</dd><dt>Cohesion</dt><dd>${c.cohesion??'—'}</dd><dt>Sources</dt><dd>${esc(c.sources)}</dd><dt>Centroid phrases</dt><dd>${esc(c.phrases)}</dd></dl>`;
  det.style.display='block';draw();
  const el=document.querySelector(`.cl[data-id="${id}"]`);if(el)el.scrollIntoView({block:'nearest'});}
 function renderList(){const s=document.getElementById('q').value.trim().toLowerCase(),key=document.getElementById('sort').value;
