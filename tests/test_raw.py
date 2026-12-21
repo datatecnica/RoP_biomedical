@@ -56,3 +56,11 @@ def test_sssom_header_and_rows_verbatim(tmp_path):
     assert (row["subject_id"], row["object_id"], row["predicate_id"]) == \
         ("umls:C0000727", "HP:0033400", "oboinowl:hasDbXref")
     assert row["mapping_justification"] == "semapv:MappingChaining" and row["_row"] == "1"
+
+
+def test_boutique_without_csvs_raises(tmp_path):
+    import pytest
+    from rop.raw import readers
+    (tmp_path / "boutique").mkdir()
+    with pytest.raises(FileNotFoundError):
+        readers(tmp_path)["boutique"]()

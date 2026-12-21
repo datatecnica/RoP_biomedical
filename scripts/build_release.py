@@ -304,8 +304,11 @@ def st_boutique(a, rd: Path, rec: dict) -> None:
     log.info("normalize boutique from raw snapshot %s", snap["snapshot"])
     by_collection, unknown, overlaps = boutique.collections(raw_dir)
     tables = json.loads((raw_dir / "raw_manifest.json").read_text())["tables"]
+    # An empty or partial boutique input would deprecate every project element it lacks.
+    if not tables:
+        raise RuntimeError(f"no boutique tables in raw snapshot {raw_dir}")
     if boutique.COMBINED_TABLE not in tables:
-        finding("boutique", "combined_file", "error", f"{COMBINED_FILE} missing")
+        raise RuntimeError(f"{COMBINED_FILE} missing from the boutique input")
     if unknown:
         finding("boutique", "source_tags", "warn", "Source tags with no collection", tags=sorted(unknown))
     for coll, items in sorted(overlaps.items()):

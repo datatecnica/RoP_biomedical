@@ -319,10 +319,15 @@ def readers(sources_dir: Path) -> dict[str, Callable[[], tuple[list[Path], dict]
         "duo": lambda: (_owl if find_duo_obo(s).suffix == ".owl" else _obo)(find_duo_obo(s)),
         "dicom": _dicom,
         "bids": lambda: _bids(find_bids_schema_dir(s)),
-        "boutique": lambda: (sorted((s / "boutique").glob("*.csv")),
-                             {f.stem: _single_csv([f], f.stem)[1][f.stem]
-                              for f in sorted((s / "boutique").glob("*.csv"))}),
+        "boutique": lambda: _boutique(s / "boutique"),
     }
+
+
+def _boutique(d: Path):
+    files = sorted(d.glob("*.csv"))
+    if not files:
+        raise FileNotFoundError(f"no boutique CSVs in {d}")
+    return files, {f.stem: _single_csv([f], f.stem)[1][f.stem] for f in files}
 
 
 def write_snapshot(source: str, sources_dir: Path, raw_root: Path = DEFAULT_RAW_ROOT) -> Path:

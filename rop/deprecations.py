@@ -28,7 +28,7 @@ and point to the corrected element when one exists.
 
 Reasons:
   deprecated_at_source       the source marks it deprecated (OMOP 'D')
-  replaced_at_source         the source marks it replaced (OMOP 'U')
+  replaced_at_source         the source marks it replaced (OMOP 'U'; OBO alt_id of another term)
   obsolete_at_source         is_obsolete in the OBO file
   no_longer_standard         still valid in OMOP but no longer a standard concept
   absent_from_source         not in this release's input at all
@@ -156,6 +156,10 @@ def build(elements: Path, previous: Path, raw_dirs: dict[str, Path], out: Path,
                                 WHERE stanza = 'Term' AND id IN (SELECT id FROM ids)
                                 AND tag IN ('is_obsolete', 'replaced_by', 'consider', 'property_value', 'name')
                                 ORDER BY _row""").fetchall()
+        # A term merged into another has no stanza of its own: its id is an alt_id of the kept term.
+        merged_into = dict(con.execute(f"""SELECT trim(value), id FROM read_parquet('{raw_dirs[src]}/obo_lines.parquet')
+                                          WHERE stanza = 'Term' AND tag = 'alt_id'
+                                          AND trim(value) IN (SELECT id FROM ids)""").fetchall())
         stanza: dict[str, dict] = {}
         for i, tag, value in lines:
             s = stanza.setdefault(i, {"replaced_by": [], "consider": []})
@@ -179,6 +183,12 @@ def build(elements: Path, previous: Path, raw_dirs: dict[str, Path], out: Path,
                         s[key] = v
         for i in ids:
             s = stanza.get(i)
+            if s is None and i in merged_into:
+                info[i] = {"reason": "replaced_at_source",
+                           "source_evidence": {"source": f"{auth} OBO", "alt_id_of": merged_into[i]},
+                           "replaced_by": [], "replacement_relationship": None}
+                _add_replacements(info, [(i, "merged_into", merged_into[i])], active)
+                continue
             if s is None:
                 info[i] = {"reason": "absent_from_source", "source_evidence": {"source": f"{auth} OBO"},
                            "replaced_by": [], "replacement_relationship": None}

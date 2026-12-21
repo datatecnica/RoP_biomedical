@@ -174,7 +174,7 @@ The reason is read from the raw layer of this release, not guessed:
 | Reason | Meaning |
 |--------|---------|
 | `deprecated_at_source` | the source marks it deprecated (OMOP `invalid_reason` 'D') |
-| `replaced_at_source` | the source marks it replaced (OMOP 'U') |
+| `replaced_at_source` | the source marks it replaced (OMOP 'U'; OBO: now an `alt_id` of another term) |
 | `obsolete_at_source` | `is_obsolete` in the OBO file (HPO, Mondo) |
 | `no_longer_standard` | still valid in OMOP but no longer a standard concept |
 | `absent_from_source` | not in this release's input at all |
