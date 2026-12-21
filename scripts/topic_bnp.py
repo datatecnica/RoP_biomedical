@@ -7,15 +7,27 @@ Steps (the fit itself is scripts/dpmm_subclusters.jl, run as a separate process)
     prepare   Full release: drop identical vectors (identical texts), build
               one cosine kNN graph on the unique vectors, and from it a 10D
               UMAP (for the fit) and a 2D UMAP (for display).
+    select    A release bundle (v2026.12+): active rows only, identical vectors merged,
+              and the fit set: every unique vector with a non-OMOP element plus a
+              sample of OMOP-only vectors stratified by OMOP domain (OMOP otherwise
+              swamps the fit). Every element is assigned after the fit.
     umap-gpu  The same two UMAP fits on a GPU with RAPIDS cuML, from the kNN graph
               that prepare saved (or, for a plain matrix, a kNN graph built on
               the GPU). Writes to its own folder, next to the CPU outputs.
+    fit-input The fit set's rows of the 10D UMAP (select's fit.npy), for the Julia fit.
+    assign    Every unique vector, and so every active element, to the cluster with
+              the highest posterior: weight × Gaussian density, with each cluster's
+              mean and covariance from its fitted members under the fit's prior.
     evaluate  Compare a fit's labels with ground truth or with another
               partition of the same rows (AMI/ARI, nesting, cluster counts).
 
     python scripts/topic_bnp.py simulate --out /work/bnp/sim --n 100000 --d 10 --k 200
     python scripts/topic_bnp.py prepare --data-dir /work/data/biolord-clean --out /work/bnp/full
+    python scripts/topic_bnp.py select --bundle /work/v2026.12/rop_v2026.12_run9 --out /work/bnp/v2026.12 --omop-cap 100000
+    python scripts/topic_bnp.py umap-gpu --data /work/v2026.12/rop_v2026.12_run9/embeddings.npy --rows /work/bnp/v2026.12/unique_rows.npy --out /work/bnp/v2026.12
     python scripts/topic_bnp.py umap-gpu --data /work/data/biolord-clean/embeddings.npy --prep-dir /work/bnp/full --out /work/bnp/full_gpu
+    python scripts/topic_bnp.py fit-input --sel /work/bnp/v2026.12
+    python scripts/topic_bnp.py assign --sel /work/bnp/v2026.12 --fit /work/bnp/v2026.12/fit_ps0.1_s1
     python scripts/topic_bnp.py evaluate --labels A.npy --other B.npy
 """
 from __future__ import annotations
@@ -114,6 +126,70 @@ def cmd_prepare(a: argparse.Namespace) -> None:
     (out / "prepare.json").write_text(json.dumps(meta, indent=1))
 
 
+def _dedup(X, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """unique_rows (the first row of each distinct vector, increasing) and, for each of rows, its unique index."""
+    first: dict[bytes, int] = {}
+    inverse = np.empty(len(rows), dtype="int64")
+    reps: list[int] = []
+    for s in range(0, len(rows), 100_000):
+        r = rows[s:s + 100_000]
+        block = np.ascontiguousarray(X[r[0]:r[-1] + 1])[r - r[0]]
+        for j, row in enumerate(block):
+            h = hashlib.blake2b(row.tobytes(), digest_size=16).digest()
+            u = first.get(h)
+            if u is None:
+                u = first[h] = len(reps)
+                reps.append(int(r[j]))
+            inverse[s + j] = u
+    return np.asarray(reps, dtype="int64"), inverse
+
+
+def cmd_select(a: argparse.Namespace) -> None:
+    import duckdb
+    import pandas as pd
+
+    b, out = Path(a.bundle), Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    el = duckdb.connect().execute(f"""
+        SELECT file_row_number AS row, source_authority AS auth, coalesce(is_active, true) AS active,
+               coalesce(metadata_variants[1].omop_domain_id, '') AS domain
+        FROM read_parquet('{b / "elements.parquet"}', file_row_number = true) ORDER BY row""").df()
+    X = np.load(b / "embeddings.npy", mmap_mode="r")
+    if len(X) != len(el):
+        raise SystemExit(f"embeddings.npy has {len(X)} rows, elements.parquet {len(el)}")
+    rows = el.row[el.active].to_numpy()
+    t0 = time.time()
+    unique_rows, inv = _dedup(X, rows)
+    inverse = np.full(len(el), -1, dtype="int64")  # -1: deprecated row, not clustered
+    inverse[rows] = inv
+    print(f"{len(rows)} active rows, {len(unique_rows)} unique vectors "
+          f"({100 * (1 - len(unique_rows) / len(rows)):.1f}% duplicates) in {time.time() - t0:.0f}s", flush=True)
+
+    m = pd.DataFrame({"u": inv, "omop": el.auth.to_numpy()[rows] == "OMOP", "domain": el.domain.to_numpy()[rows]})
+    g = m.groupby("u").agg(omop_only=("omop", "all"), domain=("domain", "first"))
+    keep = g.index[~g.omop_only].to_numpy()
+    omop = g[g.omop_only]
+    rng = np.random.default_rng(a.seed)
+    share = a.omop_cap / max(len(omop), 1)
+    picked = []
+    for dom, grp in omop.groupby("domain"):
+        n = min(len(grp), int(round(len(grp) * share)))
+        picked.append(rng.choice(grp.index.to_numpy(), n, replace=False))
+    picked = np.concatenate(picked) if picked else np.array([], dtype="int64")
+    fit = np.sort(np.concatenate([keep, picked])).astype("int64")
+    np.save(out / "unique_rows.npy", unique_rows)
+    np.save(out / "inverse.npy", inverse)
+    np.save(out / "fit.npy", fit)
+    meta = {"bundle": str(b), "rows": int(len(el)), "active": int(len(rows)), "unique": int(len(unique_rows)),
+            "fit": int(len(fit)), "fit_non_omop": int(len(keep)), "fit_omop_sample": int(len(picked)),
+            "omop_only_unique": int(len(omop)), "omop_cap": a.omop_cap, "seed": a.seed,
+            "omop_sample_by_domain": {str(k): int(v) for k, v in g.loc[picked].domain.value_counts().items()},
+            "note": "unique_rows[u]: release row of unique vector u; inverse[row]: its u (-1 if deprecated); "
+                    "fit: the u's the mixture is fitted on"}
+    (out / "select.json").write_text(json.dumps(meta, indent=1))
+    print(json.dumps({k: v for k, v in meta.items() if k != "omop_sample_by_domain"}), flush=True)
+
+
 def cmd_umap_gpu(a: argparse.Namespace) -> None:
     import faulthandler
     faulthandler.enable()
@@ -136,7 +212,8 @@ def cmd_umap_gpu(a: argparse.Namespace) -> None:
                                np.arange(0, n * k + 1, k)), shape=(n, n))
         print(f"{n} unique vectors, precomputed {k}-neighbour graph", flush=True)
     else:
-        V = np.ascontiguousarray(X, dtype="float32")
+        rows = np.load(a.rows) if a.rows else None
+        V = np.ascontiguousarray(X if rows is None else X[rows], dtype="float32")
         k = a.n_neighbors
         print(f"{len(V)} vectors, kNN graph built by cuML", flush=True)
     timings = {}
@@ -150,10 +227,67 @@ def cmd_umap_gpu(a: argparse.Namespace) -> None:
         np.save(out / f"{name}.npy", U)
         timings[name] = round(time.time() - t0)
         print(f"{name} in {timings[name]}s", flush=True)
-    meta = {"data": a.data, "prep_dir": a.prep_dir, "rows": int(len(V)), "n_neighbors": int(k),
+    meta = {"data": a.data, "prep_dir": a.prep_dir, "rows_file": a.rows, "rows": int(len(V)), "n_neighbors": int(k),
             "metric": "cosine", "init": "spectral", "umap10d_min_dist": 0.0, "umap2d_min_dist": 0.1,
             "random_state": None, "implementation": f"cuml {cuml.__version__}", "seconds": timings}
     (out / "umap_gpu.json").write_text(json.dumps(meta, indent=1))
+
+
+def cmd_fit_input(a: argparse.Namespace) -> None:
+    d = Path(a.sel)
+    U = np.load(d / "umap10d.npy")
+    fit = np.load(d / "fit.npy")
+    np.save(d / "fit_umap10d.npy", np.ascontiguousarray(U[fit], dtype="float32"))
+    print(f"fit_umap10d.npy: {len(fit)} of {len(U)} unique vectors", flush=True)
+
+
+def cmd_assign(a: argparse.Namespace) -> None:
+    d, f = Path(a.sel), Path(a.fit)
+    U = np.load(d / "umap10d.npy").astype("float64")
+    fit = np.load(d / "fit.npy")
+    lab = np.load(f / "labels.npy").ravel()
+    run = json.loads((f / "run.json").read_text())
+    X = U[fit]
+    if len(lab) != len(X):
+        raise SystemExit(f"{len(lab)} labels for {len(X)} fit vectors")
+    D = X.shape[1]
+    # The prior of scripts/dpmm_subclusters.jl: NIW centred on the fit data.
+    kappa0, nu0 = float(run["kappa"]), float(run["nu"])
+    m0 = X.mean(0)
+    psi0 = float(run["prior_scale"]) * (nu0 - D - 1) * np.cov(X, rowvar=False)
+    ks, counts = np.unique(lab, return_counts=True)
+    logw = np.log(counts / counts.sum())
+    mus, chols, logdets = [], [], []
+    for k in ks:
+        Xk = X[lab == k]
+        n, xb = len(Xk), Xk.mean(0)
+        S = (Xk - xb).T @ (Xk - xb)
+        kn, nn = kappa0 + n, nu0 + n
+        mu = (kappa0 * m0 + n * xb) / kn
+        psi = psi0 + S + (kappa0 * n / kn) * np.outer(xb - m0, xb - m0)
+        cov = psi / (nn - D - 1)  # posterior mean of the covariance
+        L = np.linalg.cholesky(cov)
+        mus.append(mu); chols.append(L); logdets.append(2 * np.log(np.diag(L)).sum())
+    best = np.empty(len(U), dtype="int32")
+    best_lp = np.full(len(U), -np.inf)
+    for i, k in enumerate(ks):
+        for s in range(0, len(U), 200_000):
+            z = np.linalg.solve(chols[i], (U[s:s + 200_000] - mus[i]).T)
+            lp = logw[i] - 0.5 * (logdets[i] + (z * z).sum(0))
+            better = lp > best_lp[s:s + 200_000]
+            best_lp[s:s + 200_000][better] = lp[better]
+            best[s:s + 200_000][better] = k
+    agree = float((best[fit] == lab).mean())
+    inv = np.load(d / "inverse.npy")
+    rows = np.where(inv >= 0, best[np.clip(inv, 0, None)], -1).astype("int32")
+    np.save(f / "labels_unique.npy", best)
+    np.save(f / "labels_rows.npy", rows)  # per release row; -1 for deprecated rows
+    sizes = np.bincount(rows[rows >= 0] - rows[rows >= 0].min())
+    res = {"clusters": int(len(ks)), "fit_vectors_keeping_their_cluster": round(agree, 4),
+           "elements": int((rows >= 0).sum()), "largest_cluster": int(sizes.max()),
+           "clusters_without_elements": int(len(ks) - len(np.unique(rows[rows >= 0])))}
+    (f / "assign.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res), flush=True)
 
 
 def cmd_evaluate(a: argparse.Namespace) -> None:
@@ -194,9 +328,26 @@ def main() -> None:
     s.add_argument("--n-neighbors", type=int, default=30)
     s.add_argument("--jobs", type=int, default=32)
     s.set_defaults(func=cmd_prepare)
+    s = sub.add_parser("select")
+    s.add_argument("--bundle", required=True, help="release folder with elements.parquet and embeddings.npy")
+    s.add_argument("--out", required=True)
+    s.add_argument("--omop-cap", type=int, default=100_000, help="OMOP-only unique vectors in the fit set")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_select)
+
+    s = sub.add_parser("fit-input")
+    s.add_argument("--sel", required=True, help="select's folder, with umap10d.npy from umap-gpu")
+    s.set_defaults(func=cmd_fit_input)
+
+    s = sub.add_parser("assign")
+    s.add_argument("--sel", required=True)
+    s.add_argument("--fit", required=True, help="a dpmm_subclusters.jl output folder (labels.npy, run.json)")
+    s.set_defaults(func=cmd_assign)
+
     s = sub.add_parser("umap-gpu")
     s.add_argument("--data", required=True, help="N×D float matrix (.npy)")
     s.add_argument("--prep-dir", help="prepare's output: use its unique rows and kNN graph")
+    s.add_argument("--rows", help="without --prep-dir: .npy of the rows of --data to embed (select's unique_rows)")
     s.add_argument("--out", required=True)
     s.add_argument("--n-neighbors", type=int, default=30, help="without --prep-dir")
     s.set_defaults(func=cmd_umap_gpu)
