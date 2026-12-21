@@ -5,7 +5,8 @@ scripts/build_release.py. Rows come from the raw layer (one table per
 project CSV). Collection assignment is a normalization step: every row of
 the combined file belongs to CARD-PathND, and also to each programme named
 in its Source tag (SOURCE_TO_COLLECTION; Path-ND rows only to CARD-PathND).
-Rows are emitted per collection, collections in file-name order, as before.
+An element is one (collection, item): when a project has its own table and
+also appears in the combined file, the project's own row is used.
 """
 from __future__ import annotations
 
@@ -99,30 +100,62 @@ def normalize_row(row: dict, collection_name: str) -> dict | None:
     return el.model_dump(mode="json")
 
 
-def collections(raw_dir: Path) -> tuple[dict[str, list[dict]], set[str]]:
-    """({file stem as the old split wrote it: rows}, Source tags with no collection), from the raw tables."""
+def collections(raw_dir: Path) -> tuple[dict[str, list[dict]], set[str], dict[str, list[str]]]:
+    """Rows per collection from the raw tables, one row per (collection, item).
+
+    An element is identified by its collection and item (rop_id '<collection>:<item>'),
+    so the split does not depend on file-name order. A project's own table is read
+    first; a combined-file row for the same (collection, item) is not used, and is
+    reported. Within one table the first row of an item is kept; the others are
+    counted as skips (duplicate_item).
+
+    Returns ({collection: rows}, Source tags with no collection,
+             {collection: items found in both the project file and the combined file}).
+    """
     import json
     import pyarrow.parquet as pq
     tables = json.loads((Path(raw_dir) / "raw_manifest.json").read_text())["tables"]
-    out: dict[str, list[dict]] = {}
+    out: dict[str, dict[str, dict]] = {}
     unknown: set[str] = set()
-    for name in tables:
+    overlaps: dict[str, list[str]] = {}
+
+    from_project_file: set[tuple[str, str]] = set()
+
+    def add(coll: str, row: dict, from_combined: bool) -> None:
+        item = (row.get("Item") or "").strip()
+        rows = out.setdefault(coll, {})
+        if not item:  # kept, so normalize_row counts the skip
+            rows[f"\0{len(rows)}"] = row
+        elif item not in rows:
+            rows[item] = row
+            if not from_combined:
+                from_project_file.add((coll, item))
+        elif rows[item] is row:  # the same row reached twice (a Source tag repeated)
+            pass
+        elif from_combined and (coll, item) in from_project_file:
+            overlaps.setdefault(coll, []).append(item)
+        else:  # the same item twice in one table
+            note_skip("DataTecnica-boutique", "duplicate_item", f"{coll}:{item}")
+
+    # Project files first, then the combined file, so a project's own row wins.
+    for name in sorted(tables, key=lambda n: n == COMBINED_TABLE):
         rows = pq.read_table(Path(raw_dir) / f"{name}.parquet").to_pylist()
-        out[name] = rows
-        if name == COMBINED_TABLE:
-            for row in rows:
-                for t in (x.strip() for x in (row.get("Source") or "").split("|")):
-                    if t in SOURCE_TO_COLLECTION:
-                        out.setdefault(f"{SOURCE_TO_COLLECTION[t]}_cdes", []).append(row)
-                    elif t and t != "Path-ND":
-                        unknown.add(t)
-    return out, unknown
+        combined = name == COMBINED_TABLE
+        for row in rows:
+            add(extract_collection_name(Path(f"{name}.csv")), row, combined)
+            if not combined:
+                continue
+            for t in (x.strip() for x in (row.get("Source") or "").split("|")):
+                if t in SOURCE_TO_COLLECTION:
+                    add(extract_collection_name(Path(f"{SOURCE_TO_COLLECTION[t]}_cdes.csv")), row, True)
+                elif t and t != "Path-ND":
+                    unknown.add(t)
+    return {c: list(r.values()) for c, r in out.items()}, unknown, overlaps
 
 
 def normalize(raw_dir: Path, **_) -> Iterator[dict]:
-    by_stem, _ = collections(raw_dir)
-    for stem, rows in sorted(by_stem.items()):
-        name = extract_collection_name(Path(f"{stem}.csv"))
+    by_collection, _, _ = collections(raw_dir)
+    for name, rows in sorted(by_collection.items()):
         for row in rows:
             el = normalize_row(row, name)
             if el is not None:

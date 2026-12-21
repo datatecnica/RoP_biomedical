@@ -17,7 +17,8 @@ Stages follow Figure 1 of the Data Descriptor:
              (sprint1_dedup_pass1.py)
   boutique   project collections from the boutique raw snapshot: rows of
              the combined file go to each programme named in their Source
-             column, as in v2026.08 (rop/normalize/boutique.py)
+             column; one element per (collection, item), a project's own
+             file winning over the combined file (rop/normalize/boutique.py)
   carryover  rows carried over unchanged from v2026.08: AMP (its input file
              is not available) and any source in CARRY_OVER_IF_MISSING that
              could not be parsed (DUO: the repository ships only OWL)
@@ -252,6 +253,8 @@ def st_normalize(a, rd: Path, rec: dict) -> None:
             raise RuntimeError(f"{name}: no rows")
         table = pa.concat_tables(tables, promote_options="default")
         pq.write_table(table, out)
+        # A carry-over flag left by an earlier failed run of this run-id no longer applies.
+        (rd / "staging_collections" / f"carry_{name}.flag").unlink(missing_ok=True)
         skips = {f"{s}:{r}": c - before_skips.get((s, r), 0)
                  for (s, r), c in runlog.SKIP_COUNTS.items() if c - before_skips.get((s, r), 0)}
         counts[name] = n
@@ -299,13 +302,18 @@ def st_boutique(a, rd: Path, rec: dict) -> None:
     snap = json.loads((rd / "raw_snapshots.json").read_text())["boutique"]
     raw_dir = Path(snap["dir"])
     log.info("normalize boutique from raw snapshot %s", snap["snapshot"])
-    by_stem, unknown = boutique.collections(raw_dir)
-    if boutique.COMBINED_TABLE not in by_stem:
+    by_collection, unknown, overlaps = boutique.collections(raw_dir)
+    tables = json.loads((raw_dir / "raw_manifest.json").read_text())["tables"]
+    if boutique.COMBINED_TABLE not in tables:
         finding("boutique", "combined_file", "error", f"{COMBINED_FILE} missing")
     if unknown:
         finding("boutique", "source_tags", "warn", "Source tags with no collection", tags=sorted(unknown))
-    rec["split"] = {stem: len(rows) for stem, rows in sorted(by_stem.items())}
-    log.info("boutique rows per collection file: %s", rec["split"])
+    for coll, items in sorted(overlaps.items()):
+        finding("boutique", coll, "warn", f"{len(items)} items in both the project file and {COMBINED_FILE}; "
+                "the project file's rows are used", examples=items[:20])
+    rec["split"] = {coll: len(rows) for coll, rows in sorted(by_collection.items())}
+    rec["overlaps"] = {coll: len(items) for coll, items in overlaps.items()}
+    log.info("boutique rows per collection: %s", rec["split"])
     elements = list(boutique.normalize(raw_dir))
     out = rd / "staging_collections" / "boutique_cdes.parquet"
     out.parent.mkdir(exist_ok=True)
@@ -320,8 +328,10 @@ def st_carryover(a, rd: Path, rec: dict) -> None:
     coll.mkdir(exist_ok=True)
     out = coll / "carryover.parquet"
     prev = a.previous_elements
+    # A source is carried over only when its flag is set and it was not normalized in this run.
     authorities = [AMP_AUTHORITY] + [auth for name, auth in CARRY_OVER_IF_MISSING.items()
-                                     if (coll / f"carry_{name}.flag").exists()]
+                                     if (coll / f"carry_{name}.flag").exists()
+                                     and not (rd / "staging" / f"{name}.parquet").exists()]
     con = duckdb.connect()
     # Only rows active in the previous release are carried over; its deprecated rows are
     # handled by the `deprecated` stage.
