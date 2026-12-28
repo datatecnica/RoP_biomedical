@@ -24,6 +24,8 @@ Steps (the fit itself is scripts/dpmm_subclusters.jl, run as a separate process)
     compare   Pairwise AMI, ARI and nesting over active elements for several partitions
               and the elements' source.
     summary   What one fit's clusters hold (sources, OMOP share, sample names).
+    naming-input  A fit in figure_topics.py's `cluster` layout, so its `phrases` step and
+              the naming that reads phrases.csv run unchanged.
     evaluate  Compare a fit's labels with ground truth or with another
               partition of the same rows (AMI/ARI, nesting, cluster counts).
 
@@ -437,6 +439,46 @@ def cmd_summary(a: argparse.Namespace) -> None:
     print(buf.getvalue(), end="")
 
 
+def cmd_naming_input(a: argparse.Namespace) -> None:
+    """A fit in the layout of figure_topics.py's `cluster` output, so that its `phrases`
+    step (and the naming that reads phrases.csv) runs unchanged: clusters.parquet
+    (row_idx, authority, is_project, collection, cluster 0..K-1) for every active element,
+    clusters.csv with each cluster's TF-IDF terms, and label_map.csv (cluster -> fit label)."""
+    import sys
+
+    import pandas as pd
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from figure3_embedding_summary import load_elements
+    from figure_topics import _element_text
+
+    sel, fit, out = Path(a.sel), Path(a.fit), Path(a.out)
+    b = Path(json.loads((sel / "select.json").read_text())["bundle"])
+    lab = np.load(fit / "labels_rows.npy")
+    active = np.flatnonzero(np.load(sel / "inverse.npy") >= 0)
+    labels, cl = np.unique(lab[active], return_inverse=True)
+    if labels.min() < 0:
+        raise SystemExit("an active element has no cluster")
+    el = load_elements(b / "elements.parquet").set_index("row_idx").loc[active]
+    out.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"row_idx": active, "authority": el["authority"].to_numpy(),
+                  "is_project": el["is_project"].to_numpy(), "collection": el["collection"].to_numpy(),
+                  "cluster": cl}).to_parquet(out / "clusters.parquet", index=False)
+    pd.DataFrame({"cluster": np.arange(len(labels)), "fit_label": labels}).to_csv(out / "label_map.csv", index=False)
+    text = _element_text(el).to_numpy()
+    # As figure_topics.py `cluster`: one document per cluster, top 10 terms.
+    tfidf = TfidfVectorizer(stop_words="english", token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z-]{2,}\b",
+                            max_features=30000, sublinear_tf=True)
+    M = tfidf.fit_transform([" ".join(text[cl == k]) for k in range(len(labels))])
+    vocab = np.array(tfidf.get_feature_names_out())
+    rows = [{"cluster": k, "n": int((cl == k).sum()),
+             "terms": ", ".join(vocab[np.asarray(M[k].todense()).ravel().argsort()[::-1][:10]])}
+            for k in range(len(labels))]
+    pd.DataFrame(rows).to_csv(out / "clusters.csv", index=False)
+    print(json.dumps({"elements": int(len(active)), "clusters": int(len(labels)), "out": str(out)}), flush=True)
+
+
 def cmd_evaluate(a: argparse.Namespace) -> None:
     from sklearn.metrics import adjusted_mutual_info_score, adjusted_rand_score
 
@@ -523,6 +565,12 @@ def main() -> None:
     s.add_argument("--sel", required=True)
     s.add_argument("--fit", required=True, help="folder with labels_rows.npy")
     s.set_defaults(func=cmd_summary)
+
+    s = sub.add_parser("naming-input", help="a fit in figure_topics.py's cluster layout, for its phrases step")
+    s.add_argument("--sel", required=True)
+    s.add_argument("--fit", required=True)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_naming_input)
 
     s = sub.add_parser("evaluate")
     s.add_argument("--labels", required=True)
