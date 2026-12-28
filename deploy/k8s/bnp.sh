@@ -11,7 +11,7 @@
 #
 #   POD=<name> runs any step on another pod (default rop-bnp); CPU and MEM size it (default 32
 #   and 120Gi; the namespace quota is 64 CPU and 200Gi). rop-pvc is ReadWriteOnce, so a second
-#   pod only starts on the first one's node: for more chains at once, make one larger pod.
+#   pod only starts on the first one's node: NODE=<node> pins it there (or make one larger pod).
 #
 # DPMMSubClusters.jl (GPL-2.0) is installed on the volume and run as a separate process; it is not
 # part of this repository. Julia is pinned to 1.6, the newest the package allows; NearestNeighbors
@@ -23,11 +23,13 @@ K="kubectl --context hsrn -n $NS"
 POD=${POD:-rop-bnp}
 CPU=${CPU:-32}
 MEM=${MEM:-120Gi}
+NODE=${NODE:-}
+SEL=""; [ -n "$NODE" ] && SEL="\"nodeSelector\":{\"kubernetes.io/hostname\":\"$NODE\"},"
 JL='export JULIA_DEPOT_PATH=/work/julia/depot HOME=/work/julia;'
 case "${1:?pod | install | push | run | fit | delete}" in
   pod)
     $K run $POD --image=python:3.12-slim --restart=Never \
-      --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"runAsGroup":1000},
+      --overrides='{"spec":{'"$SEL"'"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"runAsGroup":1000},
         "containers":[{"name":"c","image":"python:3.12-slim","command":["sleep","86400"],
         "resources":{"requests":{"cpu":"'"$CPU"'","memory":"'"$MEM"'"},"limits":{"cpu":"'"$CPU"'","memory":"'"$MEM"'"}},
         "volumeMounts":[{"name":"work","mountPath":"/work"}]}],
