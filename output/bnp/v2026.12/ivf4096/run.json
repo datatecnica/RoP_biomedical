@@ -1,0 +1,7 @@
+{
+ "method": "FAISS IVF cell of the released index",
+ "index": "/work/v2026.12/rop_v2026.12_run9/embeddings.faiss",
+ "nlist": 4096,
+ "clusters": 4092,
+ "elements": 1371406
+}

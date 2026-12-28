@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoP topic map</title>
+<style>
+:root{--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--bg:#fff;--panel:#fafafa;--accent:#2563eb}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--fg);background:var(--bg)}
+body{display:grid;grid-template-rows:auto 1fr;grid-template-columns:1fr 380px;height:100vh}
+header{grid-column:1/3;display:flex;gap:14px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:15px;margin:0;font-weight:600}
+header .sub{color:var(--muted)}
+header select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:#fff;max-width:340px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:4px 10px;font:inherit;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--fg);color:#fff}
+.seg button:disabled{opacity:.35;cursor:default}
+main{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+canvas.drag{cursor:grabbing}
+#tip{position:absolute;pointer-events:none;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:360px;box-shadow:0 2px 8px rgba(0,0,0,.08);display:none;z-index:2}
+#tip .t{font-weight:600}
+#tip .m{color:var(--muted);font-size:12px}
+#legend{position:absolute;left:10px;bottom:10px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;display:none;max-width:260px}
+#legend div{display:flex;align-items:center;gap:6px}
+#legend .ramp{height:10px;width:200px;border-radius:3px;margin:4px 0 2px}
+#legend .ends{display:flex;justify-content:space-between;width:200px;color:var(--muted)}
+#status{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);color:var(--muted)}
+.hint{position:absolute;right:10px;bottom:10px;color:var(--muted);font-size:11px;background:rgba(255,255,255,.85);padding:2px 6px;border-radius:4px}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.tools{display:flex;gap:6px;margin:10px}
+.tools input{flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;min-width:0}
+.tools select{font:inherit;border:1px solid var(--line);border-radius:6px;background:#fff}
+#count{padding:0 12px 6px;color:var(--muted);font-size:12px}
+#list{overflow:auto;flex:1;min-height:0;border-top:1px solid var(--line)}
+.row{display:flex;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);cursor:pointer;align-items:flex-start}
+.row:hover{background:#f0f0f2}
+.sw{width:10px;height:10px;border-radius:50%;flex:none;margin-top:4px}
+.row .n{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.row .s{color:var(--muted);font-size:12px}
+.badge{display:inline-block;font-size:11px;padding:0 5px;border-radius:8px;color:#fff;margin-left:4px;font-variant-numeric:tabular-nums}
+#detail{display:none;overflow:auto;flex:1;min-height:0;border-top:1px solid var(--line);padding:10px 12px}
+#detail h2{font-size:14px;margin:0 0 4px}
+#detail h3{font-size:12px;margin:12px 0 4px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+#detail .back{border:0;background:none;color:var(--accent);cursor:pointer;padding:0;font:inherit;margin-bottom:8px}
+#detail table{border-collapse:collapse;margin:6px 0;font-size:12px}
+#detail td{padding:1px 8px 1px 0;vertical-align:top}
+#detail .k{color:var(--muted)}
+.xp{margin:2px 0 8px;font-size:12px}
+.xp .bar{display:flex;height:8px;border-radius:3px;overflow:hidden;background:#eee;margin:2px 0 3px}
+.xp a{color:var(--accent);cursor:pointer;text-decoration:none}
+.xp a:hover{text-decoration:underline}
+#els{margin-top:8px}
+#els div{padding:2px 0;border-bottom:1px dotted var(--line);font-size:12px}
+#els .src{color:var(--muted)}
+.more{margin-top:6px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 10px;font:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">RoP topic map</h1>
+  <label class="sub">Partition <select id="part"></select></label>
+  <span class="seg" id="mode"><button data-m="0" class="on">Cluster</button><button data-m="1">Source</button><button data-m="2" id="mstab">Stability</button></span>
+  <span class="sub" id="sub"></span>
+</header>
+<main>
+  <canvas id="cv"></canvas>
+  <div id="tip"></div>
+  <div id="legend"></div>
+  <div id="status">Loading…</div>
+  <div class="hint">Scroll to zoom · drag to pan · click a point to select its cluster · Esc to clear</div>
+</main>
+<aside>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Search clusters (name, source, sample names)">
+    <select id="sort" title="Order of the list"><option value="n">Largest</option><option value="stab_lo">Least stable</option><option value="stab_hi">Most stable</option></select>
+  </div>
+  <div id="count"></div>
+  <div id="list"></div>
+  <div id="detail"></div>
+</aside>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SRC_COLORS = ["#4e79a7","#f28e2b","#e15759","#76b7b2","#59a14f","#edc948","#b07aa1","#ff9da7","#9c755f","#bab0ac","#1f77b4","#8c564b"];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const pct = v => (v * 100).toFixed(v < 0.1 ? 1 : 0) + "%";
+const fmt = n => n.toLocaleString("en-US");
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+// Stability ramp: low (reshuffles between runs) → high (the same set in every run).
+const RAMP = [[0, [215, 48, 39]], [0.5, [244, 165, 66]], [0.8, [145, 191, 219]], [1, [33, 102, 172]]];
+function ramp(v) {
+  for (let i = 1; i < RAMP.length; i++) if (v <= RAMP[i][0]) {
+    const [a, ca] = RAMP[i - 1], [b, cb] = RAMP[i], t = (v - a) / (b - a);
+    return ca.map((x, j) => Math.round(x + t * (cb[j] - x)));
+  }
+  return RAMP[RAMP.length - 1][1];
+}
+const rgb = c => `rgb(${c.join(",")})`;
+
+async function bin(url, T) { const r = await fetch(url); if (!r.ok) throw new Error(url + ": " + r.status); return new T(await r.arrayBuffer()); }
+
+(async function main() {
+  let M, XY, SR, DM;
+  try {
+    M = await (await fetch("meta.json")).json();
+    if (!M.partitions) throw new Error("meta.json has no partitions; rebuild with scripts/topic_map.py");
+    [XY, SR, DM] = await Promise.all([bin("xy.u16", Uint16Array), bin("source.u8", Uint8Array), bin("domain.u8", Uint8Array)]);
+  } catch (e) {
+    $("status").textContent = "Could not load the data (" + e.message + "). Serve this folder over HTTP, e.g. python -m http.server.";
+    return;
+  }
+  const N = M.points, P = M.partitions;
+  if (XY.length !== 2 * N) { $("status").textContent = "Data files do not match meta.json."; return; }
+  document.title = M.title; $("title").textContent = M.title;
+  const [lo, hi] = M.bbox, ASP = (hi[1] - lo[1]) / (hi[0] - lo[0]);   // data units: x in 0..1, y in 0..ASP
+  const label = c => c.name || `Cluster ${c.label}`;
+
+  // ---------- partitions: labels per point, members per cluster (loaded on demand) ----------
+  const cache = new Map();
+  function loadPart(p) {
+    if (!cache.has(p.id)) cache.set(p.id, bin("part/" + p.id + ".u16", Uint16Array).then(CL => {
+      if (CL.length !== N) throw new Error("part/" + p.id + ".u16 does not match meta.json");
+      const K = p.clusters.length, start = new Uint32Array(K + 1), mem = new Uint32Array(N);
+      for (let i = 0; i < N; i++) start[CL[i] + 1]++;
+      for (let k = 0; k < K; k++) start[k + 1] += start[k];
+      const fill = start.slice(0, K); for (let i = 0; i < N; i++) mem[fill[CL[i]]++] = i;
+      return { p, CL, start, mem, members: k => mem.subarray(start[k], start[k + 1]) };
+    }));
+    return cache.get(p.id);
+  }
+  const sel0 = $("part");
+  P.forEach((p, i) => { const o = el("option", null, `${p.title} — ${fmt(p.clusters.length)} clusters${p.named ? " · named" : ""}${p.stability_vs.length ? " · stability" : ""}`); o.value = p.id; sel0.append(o); });
+  let cur = await loadPart(P[0]);
+  // Load the other partitions in the background, for the cross-partition view.
+  P.slice(1).forEach(p => loadPart(p).catch(() => {}));
+
+  // ---------- WebGL ----------
+  const cv = $("cv"), gl = cv.getContext("webgl2", { antialias: false, premultipliedAlpha: false });
+  if (!gl) { $("status").textContent = "This page needs WebGL2."; return; }
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `#version 300 es
+    in vec2 a_xy; in uint a_c; in uint a_s;
+    uniform vec2 u_scale, u_off, u_ext; uniform float u_size; uniform int u_mode, u_sel;
+    uniform sampler2D u_cpal, u_spal;
+    out vec4 v_col;
+    void main(){
+      gl_Position = vec4(a_xy * u_ext * u_scale + u_off, 0., 1.);
+      int c = int(a_c);
+      vec3 col = u_mode == 1 ? texelFetch(u_spal, ivec2(int(a_s), 0), 0).rgb : texelFetch(u_cpal, ivec2(c, 0), 0).rgb;
+      float a = 0.75, s = u_size;
+      if (u_sel >= 0) { if (c == u_sel) { a = 1.; s *= 1.6; } else { col = mix(col, vec3(.86), .85); a = .35; } }
+      v_col = vec4(col, a); gl_PointSize = s;
+    }`));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `#version 300 es
+    precision mediump float; in vec4 v_col; out vec4 o;
+    void main(){ vec2 d = gl_PointCoord - .5; if (dot(d, d) > .25) discard; o = v_col; }`));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { $("status").textContent = gl.getProgramInfoLog(prog); return; }
+  gl.useProgram(prog);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const attr = (name, data, size, type, int, norm) => {
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const l = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(l);
+    int ? gl.vertexAttribIPointer(l, size, type, 0, 0) : gl.vertexAttribPointer(l, size, type, norm, 0, 0);
+    return b;
+  };
+  attr("a_xy", XY, 2, gl.UNSIGNED_SHORT, false, true);
+  const clBuf = attr("a_c", cur.CL, 1, gl.UNSIGNED_SHORT, true);
+  attr("a_s", SR, 1, gl.UNSIGNED_BYTE, true);
+  // Draw in random order so no cluster always paints over another.
+  const perm = new Uint32Array(N); for (let i = 0; i < N; i++) perm[i] = i;
+  for (let i = N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, perm, gl.STATIC_DRAW);
+  const selBuf = gl.createBuffer(); let selCount = 0;
+  const tex = unit => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; };
+  const upload = (unit, t, cols) => { const px = new Uint8Array(cols.length * 4); cols.forEach((c, i) => px.set([...c, 255], i * 4));
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols.length, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  const cTex = tex(0), sTex = tex(1);
+  gl.uniform1i(gl.getUniformLocation(prog, "u_cpal"), 0); gl.uniform1i(gl.getUniformLocation(prog, "u_spal"), 1);
+  upload(1, sTex, M.sources.map((s, i) => hex(SRC_COLORS[i % SRC_COLORS.length])));
+  const U = n => gl.getUniformLocation(prog, n);
+  const uScale = U("u_scale"), uOff = U("u_off"), uExt = U("u_ext"), uSize = U("u_size"), uMode = U("u_mode"), uSel = U("u_sel");
+  gl.uniform2f(uExt, 1, ASP);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  // ---------- view ----------
+  let W = 0, H = 0, dpr = 1, k0 = 1;
+  const view = { cx: 0.5, cy: ASP / 2, k: 1 };           // k: CSS pixels per data unit
+  let mode = 0, sel = -1, frame = 0;
+  const MODES = ["cluster", "source", "stability"];
+  const C = () => cur.p.clusters;
+  const hasStab = () => cur.p.stability_vs.length > 0;
+  function colours() {
+    upload(0, cTex, mode === 2 && hasStab() ? C().map(c => ramp(c.stability)) : C().map(c => hex(c.color)));
+  }
+  function resize() {
+    dpr = window.devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const fit = 0.94 * Math.min(W, H / ASP);
+    if (!k0 || view.k === k0) view.k = fit;
+    k0 = fit; draw();
+  }
+  function draw() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      const k = view.k;
+      gl.uniform2f(uScale, 2 * k / W, 2 * k / H);
+      gl.uniform2f(uOff, -2 * k * view.cx / W, -2 * k * view.cy / H);
+      gl.uniform1f(uSize, Math.min(9, Math.max(1.6, 1.6 * Math.sqrt(k / k0))) * dpr);
+      gl.uniform1i(uMode, mode); gl.uniform1i(uSel, sel);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.drawElements(gl.POINTS, N, gl.UNSIGNED_INT, 0);
+      if (sel >= 0 && selCount) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, selBuf); gl.drawElements(gl.POINTS, selCount, gl.UNSIGNED_INT, 0); }
+    });
+  }
+  const toData = (sx, sy) => [view.cx + (sx - W / 2) / view.k, view.cy - (sy - H / 2) / view.k];
+
+  // ---------- picking grid (data units) ----------
+  const G = 512, cellStart = new Uint32Array(G * G + 1), cellItems = new Uint32Array(N);
+  const cellOf = i => { const gx = Math.min(G - 1, (XY[2 * i] / 65536 * G) | 0), gy = Math.min(G - 1, (XY[2 * i + 1] / 65536 * G) | 0); return gy * G + gx; };
+  for (let i = 0; i < N; i++) cellStart[cellOf(i) + 1]++;
+  for (let c = 0; c < G * G; c++) cellStart[c + 1] += cellStart[c];
+  { const fill = cellStart.slice(0, G * G); for (let i = 0; i < N; i++) cellItems[fill[cellOf(i)]++] = i; }
+  function pick(sx, sy) {
+    const [x, y] = toData(sx, sy), r = Math.max(5, 3 * Math.sqrt(view.k / k0)) / view.k;
+    const u0 = Math.max(0, ((x - r) * G) | 0), u1 = Math.min(G - 1, ((x + r) * G) | 0);
+    const v0 = Math.max(0, ((y - r) / ASP * G) | 0), v1 = Math.min(G - 1, ((y + r) / ASP * G) | 0);
+    let best = -1, bd = r * r, seen = 0;
+    for (let gy = v0; gy <= v1; gy++) for (let gx = u0; gx <= u1; gx++) {
+      const c = gy * G + gx;
+      for (let p = cellStart[c]; p < cellStart[c + 1]; p++) {
+        const i = cellItems[p];
+        if (sel >= 0 && cur.CL[i] !== sel) continue;
+        const dx = XY[2 * i] / 65535 - x, dy = XY[2 * i + 1] / 65535 * ASP - y, d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = i; }
+        if (++seen > 300000) return best;
+      }
+    }
+    return best;
+  }
+
+  // ---------- names, loaded per chunk of points ----------
+  const chunks = new Map();
+  function chunk(j) {
+    if (!chunks.has(j)) chunks.set(j, fetch("names/" + j + ".json").then(r => r.ok ? r.json() : []).catch(() => []));
+    return chunks.get(j);
+  }
+  async function nameOf(i) { const a = await chunk(Math.floor(i / M.chunk)); return a[i % M.chunk] || ["", ""]; }
+
+  // ---------- tooltip ----------
+  const tip = $("tip"); let tipFor = -1;
+  function showTip(i, sx, sy) {
+    if (i < 0) { tip.style.display = "none"; tipFor = -1; return; }
+    tip.style.display = "block";
+    tip.style.left = Math.min(sx + 14, W - 370) + "px"; tip.style.top = Math.min(sy + 14, H - 90) + "px";
+    if (i === tipFor) return;
+    tipFor = i; tip.replaceChildren();
+    const t = el("div", "t", "…"), c = C()[cur.CL[i]];
+    tip.append(t);
+    const dom = DM[i] ? " · " + M.domains[DM[i]] : "";
+    tip.append(el("div", "m", M.sources[SR[i]] + dom),
+               el("div", "m", label(c) + " · " + fmt(c.n) + " elements" + (c.stability != null ? " · stability " + c.stability.toFixed(2) : "")));
+    nameOf(i).then(([name, rid]) => { if (tipFor === i) { t.textContent = name || "(no name)"; if (rid) tip.append(el("div", "m", rid)); } });
+  }
+
+  // ---------- legend ----------
+  function legend() {
+    const L = $("legend"); L.replaceChildren();
+    if (mode === 1) {
+      M.sources.forEach((s, i) => { const d = el("div"), sw = el("span", "sw"); sw.style.background = SRC_COLORS[i % SRC_COLORS.length]; d.append(sw, el("span", null, s)); L.append(d); });
+    } else if (mode === 2) {
+      const r = el("div", "ramp"); r.style.background = `linear-gradient(to right, ${Array.from({ length: 11 }, (_, i) => rgb(ramp(i / 10)) + " " + i * 10 + "%").join(",")})`;
+      const e = el("div", "ends"); e.append(el("span", null, "0 · reshuffled"), el("span", null, "1 · same in every run"));
+      L.append(el("div", null, "Lowest Jaccard match in: " + cur.p.stability_vs.join(", ")), r, e);
+    }
+    L.style.display = mode === 0 ? "none" : "block";
+  }
+  function setMode(m) {
+    mode = m === 2 && !hasStab() ? 0 : m;
+    for (const b of $("mode").children) b.classList.toggle("on", +b.dataset.m === mode);
+    colours(); legend(); writeHash(); draw();
+  }
+
+  // ---------- interaction ----------
+  let drag = null, moved = false;
+  cv.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; moved = false; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", e => {
+    const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+    if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) { moved = true; cv.classList.add("drag"); showTip(-1); }
+      if (moved) { view.cx = drag.cx - dx / view.k; view.cy = drag.cy + dy / view.k; draw(); }
+      return;
+    }
+    showTip(pick(sx, sy), sx, sy);
+  });
+  cv.addEventListener("pointerup", e => {
+    cv.classList.remove("drag");
+    if (drag && !moved) { const r = cv.getBoundingClientRect(), i = pick(e.clientX - r.left, e.clientY - r.top); select(i >= 0 ? cur.CL[i] : -1, false); }
+    drag = null;
+  });
+  cv.addEventListener("pointerleave", () => showTip(-1));
+  cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, [x, y] = toData(sx, sy);
+    view.k = Math.min(k0 * 4000, Math.max(k0 * 0.5, view.k * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
+    view.cx = x - (sx - W / 2) / view.k; view.cy = y + (sy - H / 2) / view.k; draw();
+  }, { passive: false });
+  window.addEventListener("keydown", e => { if (e.key === "Escape") select(-1, false); });
+  window.addEventListener("resize", resize);
+  $("mode").addEventListener("click", e => { const b = e.target.closest("button"); if (b && !b.disabled) setMode(+b.dataset.m); });
+
+  function zoomTo(k) {
+    const m = cur.members(k), xs = [], ys = [], step = Math.max(1, Math.floor(m.length / 4000));
+    for (let j = 0; j < m.length; j += step) { const i = m[j]; xs.push(XY[2 * i] / 65535); ys.push(XY[2 * i + 1] / 65535 * ASP); }
+    xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+    const q = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
+    const x0 = q(xs, .02), x1 = q(xs, .98), y0 = q(ys, .02), y1 = q(ys, .98);
+    view.cx = (x0 + x1) / 2; view.cy = (y0 + y1) / 2;
+    view.k = Math.min(k0 * 4000, Math.max(k0, 0.7 * Math.min(W / Math.max(x1 - x0, 1e-6), H / Math.max(y1 - y0, 1e-6))));
+  }
+
+  // ---------- side panel ----------
+  let hay = [];
+  function index() {
+    hay = C().map(c => [label(c), c.theme || "", c.sources.map(s => s[0]).join(" "), c.omop_domains.map(s => s[0]).join(" "), c.samples.join(" ")].join(" ").toLowerCase());
+    const so = $("sort"); for (const o of so.options) if (o.value !== "n") o.disabled = !hasStab();
+    if (!hasStab()) so.value = "n";
+    $("mstab").disabled = !hasStab();
+    const named = C().filter(c => c.name).length;
+    $("sub").textContent = `${fmt(N)} active elements · ${fmt(C().length)} clusters` + (named ? "" : " · not named: clusters show sample element names");
+  }
+  const badge = v => { const b = el("span", "badge", v.toFixed(2)), c = ramp(v); b.style.background = rgb(c);
+    if (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 150) b.style.color = "#1d1d1f"; b.title = "Stability: lowest Jaccard match in the other runs"; return b; };
+  function renderList() {
+    const q = $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean), s = $("sort").value, cs = C();
+    const order = cs.map((c, k) => k).sort(s === "n" ? (a, b) => cs[b].n - cs[a].n
+      : s === "stab_lo" ? (a, b) => cs[a].stability - cs[b].stability || cs[b].n - cs[a].n
+      : (a, b) => cs[b].stability - cs[a].stability || cs[b].n - cs[a].n);
+    const hits = order.filter(k => q.every(w => hay[k].includes(w)));
+    $("count").textContent = `${fmt(hits.length)} of ${fmt(cs.length)} clusters` + (hits.length > 400 ? " (first 400 shown)" : "");
+    const list = $("list"); list.replaceChildren();
+    for (const k of hits.slice(0, 400)) {
+      const c = cs[k], r = el("div", "row"), sw = el("span", "sw"), body = el("div"), n = el("span", "n", fmt(c.n));
+      sw.style.background = c.color;
+      body.append(el("div", null, label(c)),
+                  el("div", "s", c.sources.slice(0, 3).map(([s, v]) => `${s} ${pct(v)}`).join(" · ")),
+                  el("div", "s", c.samples.slice(0, 3).join(" ; ")));
+      if (c.stability != null) { n.append(el("br")); n.append(badge(c.stability)); }
+      r.append(sw, body, n);
+      r.onclick = () => select(k, true);
+      list.append(r);
+    }
+  }
+  // Where the selected cluster's elements are in each other partition.
+  async function crossView(box, mem) {
+    for (const p of P) {
+      if (p.id === cur.p.id) continue;
+      const wrap = el("div", "xp"); box.append(wrap);
+      wrap.append(el("div", "k", p.title + " …"));
+      let o; try { o = await loadPart(p); } catch { wrap.replaceChildren(el("div", "k", p.title + ": not loaded")); continue; }
+      const cnt = new Map(); for (let j = 0; j < mem.length; j++) { const c = o.CL[mem[j]]; cnt.set(c, (cnt.get(c) || 0) + 1); }
+      const top = [...cnt].sort((a, b) => b[1] - a[1]);
+      const head = el("div", null); head.append(el("span", "k", p.title + ": "), el("span", null, `${fmt(top.length)} cluster${top.length > 1 ? "s" : ""}`));
+      const bar = el("div", "bar");
+      top.slice(0, 8).forEach(([c, n]) => { const s = el("span"); s.style.width = (100 * n / mem.length) + "%"; s.style.background = p.clusters[c].color; s.title = `${label(p.clusters[c])}: ${pct(n / mem.length)}`; bar.append(s); });
+      wrap.replaceChildren(head, bar);
+      top.slice(0, 3).forEach(([c, n]) => {
+        const pc = p.clusters[c], line = el("div"), a = el("a", null, label(pc));
+        a.onclick = () => switchTo(p.id, c);
+        const back = pc.n ? ` · ${pct(n / pc.n)} of that cluster` : "";
+        line.append(el("span", null, pct(n / mem.length) + " → "), a, el("span", "k", back));
+        wrap.append(line);
+      });
+    }
+  }
+  async function renderDetail(k) {
+    const c = C()[k], d = $("detail"); d.replaceChildren();
+    const back = el("button", "back", "← All clusters"); back.onclick = () => select(-1, false);
+    const t = el("table");
+    const row = (a, b) => { const tr = el("tr"); tr.append(el("td", "k", a), typeof b === "string" ? el("td", null, b) : (() => { const td = el("td"); td.append(b); return td; })()); t.append(tr); };
+    row("Elements", fmt(c.n)); row("Fit label", String(c.label));
+    if (c.theme) row("Theme", c.theme);
+    if (c.coherence) row("Coherence", c.coherence);
+    if (c.stability != null) {
+      const s = el("span"); s.append(badge(c.stability), el("span", "k", ` lowest Jaccard match in ${cur.p.stability_vs.join(", ")}; ${pct(c.core)} kept together by every run`));
+      row("Stability", s);
+    }
+    row("Sources", c.sources.map(([s, v]) => `${s} ${pct(v)}`).join(", "));
+    if (c.omop_domains.length) row("OMOP domains", c.omop_domains.map(([s, v]) => `${s} ${pct(v)}`).join(", "));
+    const note = el("div", "k", "Clusters were fitted in 10 dimensions; on this 2D map a cluster can appear in more than one place.");
+    note.style.margin = "4px 0 6px";
+    const xbox = el("div");
+    const f = el("input"); f.type = "search"; f.placeholder = "Filter the loaded element names"; f.style.margin = "6px 0"; f.style.width = "100%";
+    const info = el("div", "k"), els = el("div"); els.id = "els";
+    const more = el("button", "more", "Load more names"); more.style.display = "none";
+    d.append(back, el("h2", null, label(c)), t, note, el("h3", null, "The same elements in other partitions"), xbox,
+             el("h3", null, "Elements"), f, info, els, more);
+    const mem = cur.members(k), owner = cur;
+    crossView(xbox, mem);
+    // Names come in chunks of points; load chunks in order until about 2,000 names, then on demand.
+    const need = [...new Set(Array.from(mem, i => Math.floor(i / M.chunk)))];
+    const all = []; let next = 0;
+    async function loadMore() {
+      info.textContent = "Loading element names…"; more.style.display = "none";
+      const target = all.length + 2000;
+      while (next < need.length && all.length < target) {
+        const j = need[next++], a = await chunk(j);
+        if (cur !== owner || sel !== k) return;
+        for (const i of mem) if (Math.floor(i / M.chunk) === j) all.push([...(a[i % M.chunk] || ["", ""]), i]);
+      }
+      show();
+    }
+    const show = () => {
+      const w = f.value.trim().toLowerCase(), hit = w ? all.filter(x => x[0].toLowerCase().includes(w)) : all;
+      info.textContent = `${fmt(hit.length)} ${w ? "matching " : ""}of ${fmt(all.length)} loaded · ${fmt(mem.length)} in the cluster` + (hit.length > 500 ? " (first 500 shown)" : "");
+      els.replaceChildren(...hit.slice(0, 500).map(([name, rid, i]) => {
+        const e = el("div", null, name || "(no name)"); e.append(el("span", "src", "  " + M.sources[SR[i]] + (DM[i] ? " · " + M.domains[DM[i]] : "")));
+        e.title = rid; return e;
+      }));
+      more.style.display = next < need.length ? "inline-block" : "none";
+    };
+    f.oninput = show; more.onclick = loadMore; loadMore();
+  }
+  function select(k, zoom) {
+    sel = k;
+    const m = k >= 0 ? cur.members(k) : null;
+    selCount = m ? m.length : 0;
+    if (m) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, selBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m, gl.DYNAMIC_DRAW); }
+    for (const id of ["list", "count"]) $(id).style.display = k < 0 ? "block" : "none";
+    document.querySelector(".tools").style.display = k < 0 ? "flex" : "none";
+    $("detail").style.display = k < 0 ? "none" : "block";
+    if (k >= 0) { if (zoom) zoomTo(k); renderDetail(k); } else renderList();
+    writeHash(); showTip(-1); draw();
+  }
+  async function switchTo(id, k = -1) {
+    const p = P.find(x => x.id === id); if (!p) return;
+    $("status")?.remove();
+    try { cur = await loadPart(p); } catch (e) { alert(e.message); return; }
+    sel0.value = p.id;
+    gl.bindBuffer(gl.ARRAY_BUFFER, clBuf); gl.bufferData(gl.ARRAY_BUFFER, cur.CL, gl.STATIC_DRAW);
+    index(); setMode(mode); select(k, k >= 0);
+  }
+  function writeHash() {
+    const h = "#p=" + encodeURIComponent(cur.p.id) + (sel >= 0 ? "&cluster=" + C()[sel].label : "") + (mode ? "&color=" + MODES[mode] : "");
+    if (location.hash !== h) history.replaceState(null, "", h);
+  }
+  function readHash() {
+    const h = new URLSearchParams(location.hash.slice(1)), p = P.find(x => x.id === h.get("p")) || cur.p;
+    const lab = h.get("cluster"), k = lab != null ? p.clusters.findIndex(c => c.label === +lab) : -1;
+    const m = MODES.indexOf(h.get("color"));
+    return [p.id, k, m > 0 ? m : 0];
+  }
+  window.addEventListener("hashchange", () => { const [id, k, m] = readHash(); if (m !== mode) mode = m; if (id !== cur.p.id || k !== sel) switchTo(id, k); else setMode(m); });
+  sel0.addEventListener("change", () => switchTo(sel0.value));
+  $("q").addEventListener("input", renderList);
+  $("sort").addEventListener("change", renderList);
+
+  $("status").remove();
+  resize();
+  const [id0, k0sel, m0] = readHash();
+  mode = m0;
+  await switchTo(id0, k0sel);
+})();
+</script>
+</body>
+</html>

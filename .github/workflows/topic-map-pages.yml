@@ -1,0 +1,53 @@
+# Publish a built topic map (scripts/topic_map.py) to GitHub Pages.
+#
+# The map's data (~130 MB of positions and element names) is not kept in git. It is attached
+# as topic_map.tgz to a GitHub release (tag e.g. topic-map-v2026.12), and this workflow
+# deploys that file's contents, so publishing a new map never grows the repository.
+#
+#   tar czf topic_map.tgz -C output/topic_map/<map folder> .
+#   gh release create topic-map-v2026.12 topic_map.tgz --prerelease --title "Topic map v2026.12" --notes "..."
+#   gh workflow run topic-map-pages.yml -f tag=topic-map-v2026.12
+#
+# Only publish a map built from a release bundle that is already public: the map shows its
+# element names.
+name: Topic map on GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag holding topic_map.tgz"
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download the map
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern topic_map.tgz
+          mkdir site && tar xzf topic_map.tgz -C site
+          test -f site/index.html && test -f site/meta.json
+          touch site/.nojekyll
+          du -sh site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

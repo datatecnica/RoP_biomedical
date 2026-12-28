@@ -1,0 +1,33 @@
+# Search-text ablation (scripts/search_text_ablation.py) on NYU HSRN, namespace data-gatherer.
+# rop-pvc is ReadWriteOnce, so this runs on the node of rop-bnp (vida-c04, Tesla P100s). The
+# python environment lives in /tmp (P100 needs a CUDA 12.6 build of torch; /work is nearly full).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rop-ablation
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 43200
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000}
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - {key: kubernetes.io/hostname, operator: In, values: [vida-c04]}
+  containers:
+    - name: c
+      image: python:3.12-slim
+      command: ["sleep", "43200"]
+      env:
+        - {name: HOME, value: /tmp/home}
+        - {name: HF_HOME, value: /tmp/hf}
+        - {name: PYTHONUNBUFFERED, value: "1"}
+      resources:
+        requests: {cpu: "8", memory: 40Gi, nvidia.com/gpu: 1}
+        limits: {cpu: "8", memory: 48Gi, nvidia.com/gpu: 1}
+      volumeMounts:
+        - {name: work, mountPath: /work}
+  volumes:
+    - name: work
+      persistentVolumeClaim: {claimName: rop-pvc}

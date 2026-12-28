@@ -1,0 +1,13 @@
+{
+ "method": "variational DP (sklearn BayesianGaussianMixture)",
+ "truncation": 300,
+ "alpha": 1.0,
+ "seed": 0,
+ "max_iter": 300,
+ "converged": true,
+ "n_iter": 178,
+ "fit_vectors": 225746,
+ "seconds": 3777.2,
+ "clusters": 300,
+ "elements": 1371406
+}

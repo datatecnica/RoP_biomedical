@@ -1,0 +1,130 @@
+new_cluster,matched,top_old,top_old_name,top_share,old_clusters_for_80pct,top3_old
+1,12019,1,Radiotherapy and imaging geometry attributes,0.187,11,"Radiotherapy and imaging geometry attributes:19%; Identifiers, codes and study metadata:17%; MRI, MEG and imaging acquisition parameters:12%"
+34,7218,0,Skeletal and limb bone abnormalities,0.419,7,Skeletal and limb bone abnormalities:42%; Multiple congenital anomaly syndromes:11%; Brain malformations and neurodevelopmental disorders:10%
+15,6817,13,Anxiety and psychological symptoms,0.137,27,Anxiety and psychological symptoms:14%; Life satisfaction and positive affect:11%; Family relationships and marital status:10%
+18,4469,9,Neoplasms by histological type,0.33,6,Neoplasms by histological type:33%; Digestive and hepatobiliary disorders:14%; Urogenital malformations:12%
+5,3737,20,Immunodeficiency and immune dysregulation,0.166,11,Immunodeficiency and immune dysregulation:17%; Skin abnormalities and dermatoses:15%; Leukocyte subpopulation measurements:8%
+44,3724,8,Eye diseases and retinal dystrophies,0.423,5,Eye diseases and retinal dystrophies:42%; Orofacial clefts and dental anomalies:14%; Epilepsy and seizure types:13%
+11,3456,7,"Limb strength, tone and motor neuron signs",0.227,11,"Limb strength, tone and motor neuron signs:23%; Brain structures and neuroimaging findings:16%; Orthopaedic and lower limb surgical procedures:10%"
+36,3448,17,Illicit drug use questions,0.306,10,Illicit drug use questions:31%; Tobacco smoking habits:21%; Alcohol use questions:10%
+39,3067,66,Myopathies and muscular dystrophies,0.123,11,Myopathies and muscular dystrophies:12%; Endocrine and hormone disorders:11%; Gonadal and sex development disorders:11%
+75,2926,11,"Cardiac function, echocardiography and ECG",0.303,7,"Cardiac function, echocardiography and ECG:30%; Pulmonary function and exercise testing:27%; EEG, evoked potentials and neurophysiology:14%"
+33,2878,5,Inborn errors of metabolism,0.514,3,Inborn errors of metabolism:51%; Blood and urine chemistry measurements:26%; Cerebrospinal fluid concentrations:5%
+23,2865,76,Visual acuity and ophthalmic measurements,0.119,18,"Visual acuity and ophthalmic measurements:12%; Limb strength, tone and motor neuron signs:10%; Eye movement disorders and strabismus:9%"
+28,2791,34,Binge eating and bulimic episodes,0.28,12,Binge eating and bulimic episodes:28%; Gastrointestinal symptoms:13%; Eating behaviour and nutrition:8%
+31,2361,23,Bacterial organisms,0.375,4,Bacterial organisms:38%; Viral organisms and infections:30%; Autoantibodies and immunoassays:12%
+8,1765,6,Clinical event dates and medical history,0.126,33,Clinical event dates and medical history:13%; Lung diseases and abnormalities:7%; Bladder and urinary symptoms:4%
+21,1207,56,Bleeding and blood disorders,0.265,8,Bleeding and blood disorders:27%; Autoantibodies and immunoassays:11%; Inborn errors of metabolism:11%
+26,1138,51,Cognitive tests and memory batteries,0.168,12,Cognitive tests and memory batteries:17%; Disability and activities of daily living scales:15%; Depression and psychiatric rating scales:13%
+231,1120,2,Place names (localities),0.638,4,Place names (localities):64%; Race and ethnicity:7%; Administrative districts (Chinese and Korean):7%
+83,990,52,Cancer staging and diagnosis,0.307,22,Cancer staging and diagnosis:31%; Lymph node sites:8%; Clinical event dates and medical history:4%
+70,979,14,Fatigue and cancer quality of life (FACIT),0.532,4,Fatigue and cancer quality of life (FACIT):53%; Depression and psychiatric rating scales:11%; Health status and quality of life surveys (SF-36):9%
+3,869,37,Units of measurement,0.655,2,Units of measurement:65%; Census poverty and educational attainment statistics:22%; Units for doses and lab results:3%
+99,869,2,Place names (localities),0.832,1,Place names (localities):83%; Race and ethnicity:2%; Radiotherapy and imaging geometry attributes:2%
+69,850,55,Leukocyte subpopulation measurements,0.295,4,Leukocyte subpopulation measurements:30%; Autoantibodies and immunoassays:25%; Immunodeficiency and immune dysregulation:20%
+65,830,71,Ear malformations and hearing loss,0.412,8,Ear malformations and hearing loss:41%; Nonsyndromic hearing loss:12%; Skin abnormalities and dermatoses:6%
+22,752,4,Drug products and formulations,0.891,1,Drug products and formulations:89%; Topical skin products and sunscreens:5%; Blood and urine chemistry measurements:4%
+74,638,13,Anxiety and psychological symptoms,0.205,7,Anxiety and psychological symptoms:21%; Cognitive tests and memory batteries:19%; Life satisfaction and positive affect:12%
+94,570,82,Occupation and occupational exposures,0.142,17,Occupation and occupational exposures:14%; Initiation word list items:7%; Neoplasms by histological type:7%
+46,564,81,Gene variant measurements and biomarkers,0.346,4,Gene variant measurements and biomarkers:35%; Autoantibodies and immunoassays:31%; Blood and urine chemistry measurements:11%
+72,555,14,Fatigue and cancer quality of life (FACIT),0.973,1,Fatigue and cancer quality of life (FACIT):97%; Prostate symptom and cancer indices:1%; Binge eating and bulimic episodes:0%
+14,534,35,"EEG, evoked potentials and neurophysiology",0.17,14,"EEG, evoked potentials and neurophysiology:17%; Physical activity and exercise questionnaires:8%; Pharmacokinetic parameters:8%"
+19,509,7,"Limb strength, tone and motor neuron signs",0.365,8,"Limb strength, tone and motor neuron signs:37%; Bone densitometry (DXA):18%; Upper arteries and veins procedures:6%"
+42,466,12,Blood and urine chemistry measurements,0.412,4,Blood and urine chemistry measurements:41%; Inborn errors of metabolism:26%; Illicit drug use questions:12%
+47,463,73,Eating behaviour and nutrition,0.192,6,Eating behaviour and nutrition:19%; Blood and urine chemistry measurements:19%; Drug products and formulations:18%
+71,444,2,Place names (localities),0.664,9,Place names (localities):66%; Bacterial organisms:3%; Neoplasms by histological type:3%
+191,427,2,Place names (localities),0.492,17,Place names (localities):49%; Histochemical and immunohistochemical stains:4%; Bacterial organisms:4%
+57,418,50,Topical skin products and sunscreens,0.744,2,Topical skin products and sunscreens:74%; Drug products and formulations:21%; Illicit drug use questions:1%
+29,417,80,Youth tobacco and e-cigarette survey,0.837,1,Youth tobacco and e-cigarette survey:84%; Cancer gene transcript and protein variants:13%; Race and ethnicity:1%
+104,409,60,Parkinsonian motor examination (UPDRS),0.477,3,Parkinsonian motor examination (UPDRS):48%; Disability and activities of daily living scales:22%; Quality of life enjoyment and satisfaction (Q-LES-Q):14%
+113,387,67,Suicidal ideation and behaviour (C-SSRS),0.736,2,Suicidal ideation and behaviour (C-SSRS):74%; Stress of living with sickle cell disease:26%; Anxiety and psychological symptoms:0%
+102,379,32,Depression and psychiatric rating scales,0.187,11,Depression and psychiatric rating scales:19%; Crohn disease activity indices:13%; Pregnancy and reproductive history:9%
+41,369,48,Ostomy bags and supplies,0.818,1,Ostomy bags and supplies:82%; Respiratory tract procedures and tracheostomy:5%; Drug products and formulations:2%
+229,352,40,Health status and quality of life surveys (SF-36),0.645,2,Health status and quality of life surveys (SF-36):64%; Disability and activities of daily living scales:26%; Physical activity and exercise questionnaires:4%
+43,280,4,Drug products and formulations,0.718,2,Drug products and formulations:72%; Bacterial organisms:10%; Blood and urine chemistry measurements:6%
+108,257,57,Lymphoedema compression garments (Juzo and mixed brands),0.471,3,Lymphoedema compression garments (Juzo and mixed brands):47%; Lymphoedema compression garments (Haddenham Veni):32%; Lymphoedema arm sleeves and mittens:16%
+2,255,74,Census poverty and educational attainment statistics,0.369,3,Census poverty and educational attainment statistics:37%; ARID gene family variants:25%; Cancer gene transcript and protein variants:23%
+787,246,14,Fatigue and cancer quality of life (FACIT),0.923,1,Fatigue and cancer quality of life (FACIT):92%; Health status and quality of life surveys (SF-36):4%; Disability and activities of daily living scales:2%
+35,234,106,Labour force and union membership statistics,0.709,2,"Labour force and union membership statistics:71%; Orthopaedic and lower limb surgical procedures:28%; Occupations, military service and insurance:0%"
+93,229,93,Paediatric quality of life and sleep scales,0.686,2,Paediatric quality of life and sleep scales:69%; Quality of life enjoyment and satisfaction (Q-LES-Q):14%; Communicating with doctors and nurses (PedsQL):8%
+571,222,104,Vaccination booster dates,0.838,1,Vaccination booster dates:84%; Viral organisms and infections:14%; Bacterial organisms:1%
+68,221,94,Wound dressings,0.946,1,Wound dressings:95%; Topical skin products and sunscreens:2%; Lymphoedema compression garments (Sigvaris):1%
+20,217,48,Ostomy bags and supplies,0.558,3,Ostomy bags and supplies:56%; Drug products and formulations:21%; Blood and urine chemistry measurements:11%
+312,211,40,Health status and quality of life surveys (SF-36),0.616,2,Health status and quality of life surveys (SF-36):62%; Educational plans after COVID-19:32%; COVID-19 school closure impact on plans:3%
+55,209,4,Drug products and formulations,0.938,1,Drug products and formulations:94%; Place names (localities):3%; Autoantibodies and immunoassays:0%
+78,194,22,Orthopaedic and lower limb surgical procedures,0.814,1,Orthopaedic and lower limb surgical procedures:81%; Gastrointestinal and hepatobiliary surgical procedures:5%; Lower arteries and veins procedures:4%
+67,191,15,Cancer gene transcript and protein variants,0.408,5,Cancer gene transcript and protein variants:41%; Genomic variants on GRCh38 chromosomes:16%; Autoantibodies and immunoassays:13%
+66,188,85,Upper arteries and veins procedures,0.372,3,"Upper arteries and veins procedures:37%; Lower arteries and veins procedures:34%; Head, neck and nervous system surgical procedures:22%"
+144,186,146,Deployment risk and resilience (DRRI-2),0.575,2,Deployment risk and resilience (DRRI-2):58%; Periodontal examination (bleeding on probing):38%; Victimisation and abuse experiences:4%
+76,181,148,Acute physiology score results (APACHE II),0.569,3,Acute physiology score results (APACHE II):57%; Cancer gene transcript and protein variants:15%; Genomic variants on GRCh38 chromosomes:10%
+63,172,50,Topical skin products and sunscreens,0.797,2,Topical skin products and sunscreens:80%; Drug products and formulations:15%; Units for doses and lab results:2%
+51,172,139,Psoriasis area and severity (PASI),0.32,6,Psoriasis area and severity (PASI):32%; Family history of disease and age at death:16%; Periodontal examination (gingival margin):14%
+4,169,4,Drug products and formulations,0.864,1,Drug products and formulations:86%; Place names (localities):3%; Leukaemias and lymphomas:2%
+95,164,99,Administrative districts (Chinese and Korean),0.982,1,"Administrative districts (Chinese and Korean):98%; Identifiers, codes and study metadata:1%; Clinical event dates and medical history:1%"
+50,163,32,Depression and psychiatric rating scales,0.429,3,Depression and psychiatric rating scales:43%; Neuropsychiatric and outcome rating scales:31%; Cancer gene transcript and protein variants:10%
+30,160,4,Drug products and formulations,0.838,1,Drug products and formulations:84%; Topical skin products and sunscreens:6%; Blood and urine chemistry measurements:4%
+725,149,122,Periodontal examination (gingival margin),1.0,1,Periodontal examination (gingival margin):100%; Radiotherapy and imaging geometry attributes:0%; Place names (localities):0%
+125,137,102,Patient experience of cancer care,0.409,6,Patient experience of cancer care:41%; Life satisfaction and positive affect:12%; Anxiety and psychological symptoms:10%
+90,135,15,Cancer gene transcript and protein variants,0.593,2,Cancer gene transcript and protein variants:59%; Genomic variants on GRCh38 chromosomes:27%; Autoantibodies and immunoassays:5%
+121,134,2,Place names (localities),0.716,5,Place names (localities):72%; Bacterial organisms:3%; Race and ethnicity:3%
+159,127,74,Census poverty and educational attainment statistics,1.0,1,Census poverty and educational attainment statistics:100%; Radiotherapy and imaging geometry attributes:0%; Place names (localities):0%
+82,124,15,Cancer gene transcript and protein variants,0.298,4,Cancer gene transcript and protein variants:30%; Autoantibodies and immunoassays:25%; Genomic variants on GRCh38 chromosomes:18%
+97,119,131,Respiratory tract procedures and tracheostomy,0.487,2,Respiratory tract procedures and tracheostomy:49%; Congenital heart and vascular disease:45%; Lower arteries and veins procedures:3%
+52,119,189,Recent travel history,0.311,9,Recent travel history:31%; Previous travel stays by country:13%; Skin abnormalities and dermatoses:12%
+49,118,67,Suicidal ideation and behaviour (C-SSRS),0.339,9,Suicidal ideation and behaviour (C-SSRS):34%; Health status and quality of life surveys (SF-36):11%; Injury and trauma circumstances:10%
+112,110,79,Lymphoedema compression garments (Sigvaris),1.0,1,Lymphoedema compression garments (Sigvaris):100%; Radiotherapy and imaging geometry attributes:0%; Place names (localities):0%
+559,109,24,Viral organisms and infections,0.826,1,Viral organisms and infections:83%; Bacterial organisms:14%; Vaccination booster dates:2%
+166,105,147,Union membership statistics by US state,1.0,1,Union membership statistics by US state:100%; Radiotherapy and imaging geometry attributes:0%; Place names (localities):0%
+587,105,96,Race and ethnicity,0.952,1,Race and ethnicity:95%; Census poverty and educational attainment statistics:2%; Place names (localities):2%
+96,104,32,Depression and psychiatric rating scales,0.971,1,Depression and psychiatric rating scales:97%; Sexual dysfunction:2%; Paediatric quality of life and sleep scales:1%
+32,100,79,Lymphoedema compression garments (Sigvaris),0.54,2,Lymphoedema compression garments (Sigvaris):54%; Emotion recognition task:45%; Skeletal and limb bone abnormalities:1%
+187,100,51,Cognitive tests and memory batteries,1.0,1,Cognitive tests and memory batteries:100%; Radiotherapy and imaging geometry attributes:0%; Place names (localities):0%
+305,95,22,Orthopaedic and lower limb surgical procedures,0.779,2,"Orthopaedic and lower limb surgical procedures:78%; Head, neck and nervous system surgical procedures:12%; Gastrointestinal and hepatobiliary surgical procedures:7%"
+501,93,98,Respiratory symptom questionnaires (COPD),1.0,1,Respiratory symptom questionnaires (COPD):100%; Radiotherapy and imaging geometry attributes:0%; Place names (localities):0%
+437,92,4,Drug products and formulations,0.772,2,Drug products and formulations:77%; Bacterial organisms:10%; Blood and urine chemistry measurements:3%
+114,91,61,Lymphoedema compression garments (Haddenham Veni),0.538,3,Lymphoedema compression garments (Haddenham Veni):54%; Lymphoedema arm sleeves and mittens:21%; Lymphoedema compression garments (Juzo and mixed brands):16%
+64,90,69,Gastrointestinal and hepatobiliary surgical procedures,0.811,1,Gastrointestinal and hepatobiliary surgical procedures:81%; Lower arteries and veins procedures:17%; Digestive and hepatobiliary disorders:2%
+308,88,93,Paediatric quality of life and sleep scales,0.636,3,Paediatric quality of life and sleep scales:64%; Pulmonary function and exercise testing:12%; Clinical event dates and medical history:9%
+234,88,161,Diabetes distress scale,0.727,2,Diabetes distress scale:73%; Drug products and formulations:26%; Blood and urine chemistry measurements:1%
+173,87,51,Cognitive tests and memory batteries,0.425,5,"Cognitive tests and memory batteries:43%; Place names (localities):25%; Limb strength, tone and motor neuron signs:6%"
+302,86,13,Anxiety and psychological symptoms,1.0,1,Anxiety and psychological symptoms:100%; Radiotherapy and imaging geometry attributes:0%; Place names (localities):0%
+58,85,61,Lymphoedema compression garments (Haddenham Veni),0.659,2,Lymphoedema compression garments (Haddenham Veni):66%; Lymphoedema compression garments (Juzo and mixed brands):18%; Lymphoedema compression garments (Juzo Hostess):16%
+80,84,65,"Head, neck and nervous system surgical procedures",0.738,2,"Head, neck and nervous system surgical procedures:74%; Gastrointestinal and hepatobiliary surgical procedures:8%; Skin abnormalities and dermatoses:7%"
+106,80,65,"Head, neck and nervous system surgical procedures",0.562,3,"Head, neck and nervous system surgical procedures:56%; Gastrointestinal and hepatobiliary surgical procedures:14%; Upper arteries and veins procedures:12%"
+45,79,22,Orthopaedic and lower limb surgical procedures,0.544,2,"Orthopaedic and lower limb surgical procedures:54%; Lower arteries and veins procedures:39%; Head, neck and nervous system surgical procedures:5%"
+134,76,115,Cancer gene duplication variants,0.487,2,Cancer gene duplication variants:49%; Cancer gene transcript and protein variants:33%; Genomic variants on GRCh38 chromosomes:14%
+9,75,15,Cancer gene transcript and protein variants,0.907,1,Cancer gene transcript and protein variants:91%; Cancer gene duplication variants:9%; Radiotherapy and imaging geometry attributes:0%
+105,71,22,Orthopaedic and lower limb surgical procedures,0.775,2,Orthopaedic and lower limb surgical procedures:77%; Lower arteries and veins procedures:23%; Radiotherapy and imaging geometry attributes:0%
+343,70,7,"Limb strength, tone and motor neuron signs",0.586,2,"Limb strength, tone and motor neuron signs:59%; Units of measurement:41%; Radiotherapy and imaging geometry attributes:0%"
+338,68,97,Neuropsychiatric and outcome rating scales,0.662,2,Neuropsychiatric and outcome rating scales:66%; Depression and psychiatric rating scales:24%; Parkinsonian motor examination (UPDRS):6%
+287,68,174,Traumatic life events checklist,0.824,1,Traumatic life events checklist:82%; Cancer gene transcript and protein variants:12%; Post-traumatic stress disorder scales:4%
+129,68,57,Lymphoedema compression garments (Juzo and mixed brands),0.897,1,Lymphoedema compression garments (Juzo and mixed brands):90%; Lymphoedema compression garments (Haddenham Veni):9%; Lymphoedema arm sleeves and mittens:1%
+360,67,15,Cancer gene transcript and protein variants,0.761,2,Cancer gene transcript and protein variants:76%; Genomic variants on GRCh38 chromosomes:19%; Cancer gene duplication variants:4%
+17,65,4,Drug products and formulations,0.523,2,Drug products and formulations:52%; Stroke and intracranial haemorrhage:31%; Blood and urine chemistry measurements:6%
+60,65,57,Lymphoedema compression garments (Juzo and mixed brands),0.6,2,Lymphoedema compression garments (Juzo and mixed brands):60%; Lymphoedema compression garments (Haddenham Veni):40%; Place names (localities):0%
+92,64,61,Lymphoedema compression garments (Haddenham Veni),0.797,2,Lymphoedema compression garments (Haddenham Veni):80%; Lymphoedema compression garments (Juzo and mixed brands):20%; Place names (localities):0%
+135,64,4,Drug products and formulations,0.469,5,Drug products and formulations:47%; Pharmacokinetic parameters:19%; Place names (localities):8%
+353,63,132,Post-traumatic stress disorder scales,0.857,1,Post-traumatic stress disorder scales:86%; Viral organisms and infections:14%; Radiotherapy and imaging geometry attributes:0%
+213,62,37,Units of measurement,0.855,1,Units of measurement:85%; Cancer gene transcript and protein variants:11%; Genomic variants on GRCh38 chromosomes:3%
+118,59,16,Autoantibodies and immunoassays,0.831,1,Autoantibodies and immunoassays:83%; Viral organisms and infections:7%; Allergy and hypersensitivity:5%
+137,59,15,Cancer gene transcript and protein variants,0.525,2,Cancer gene transcript and protein variants:53%; Genomic variants on GRCh38 chromosomes:41%; Cancer gene duplication variants:7%
+48,59,2,Place names (localities),0.407,4,Place names (localities):41%; Administrative districts (Chinese and Korean):27%; Race and ethnicity:10%
+120,57,57,Lymphoedema compression garments (Juzo and mixed brands),0.579,2,Lymphoedema compression garments (Juzo and mixed brands):58%; Lymphoedema compression garments (Haddenham Veni):42%; Place names (localities):0%
+388,56,40,Health status and quality of life surveys (SF-36),0.304,6,Health status and quality of life surveys (SF-36):30%; Anxiety and psychological symptoms:25%; Cancer gene transcript and protein variants:11%
+362,56,91,Pain questionnaires and scales,0.964,1,Pain questionnaires and scales:96%; Surgical history and procedure types:2%; Family relationships and marital status:2%
+77,55,57,Lymphoedema compression garments (Juzo and mixed brands),0.436,2,Lymphoedema compression garments (Juzo and mixed brands):44%; Lymphoedema compression garments (Juzo Hostess):44%; Lymphoedema compression garments (Haddenham Veni):13%
+210,55,14,Fatigue and cancer quality of life (FACIT),0.236,6,Fatigue and cancer quality of life (FACIT):24%; Depression and psychiatric rating scales:18%; Cancer gene duplication variants:13%
+154,53,32,Depression and psychiatric rating scales,0.453,3,"Depression and psychiatric rating scales:45%; Head, neck and nervous system surgical procedures:23%; Life satisfaction and positive affect:17%"
+16,53,15,Cancer gene transcript and protein variants,0.698,2,Cancer gene transcript and protein variants:70%; Genomic variants on GRCh38 chromosomes:17%; Cancer gene duplication variants:13%
+156,52,65,"Head, neck and nervous system surgical procedures",0.615,2,"Head, neck and nervous system surgical procedures:62%; Gastrointestinal and hepatobiliary surgical procedures:33%; Bladder and urinary symptoms:4%"
+24,52,22,Orthopaedic and lower limb surgical procedures,0.346,3,"Orthopaedic and lower limb surgical procedures:35%; Gastrointestinal and hepatobiliary surgical procedures:33%; Head, neck and nervous system surgical procedures:15%"
+13,52,2,Place names (localities),0.769,2,Place names (localities):77%; Race and ethnicity:6%; Chromosomal and microdeletion syndromes:4%
+143,52,15,Cancer gene transcript and protein variants,0.442,3,Cancer gene transcript and protein variants:44%; Gene variant measurements and biomarkers:33%; Cancer gene duplication variants:13%
+153,52,65,"Head, neck and nervous system surgical procedures",0.654,2,"Head, neck and nervous system surgical procedures:65%; Orthopaedic and lower limb surgical procedures:33%; Skeletal and limb bone abnormalities:2%"
+54,51,22,Orthopaedic and lower limb surgical procedures,0.765,2,"Orthopaedic and lower limb surgical procedures:76%; Upper arteries and veins procedures:16%; Limb strength, tone and motor neuron signs:4%"
+124,51,15,Cancer gene transcript and protein variants,0.627,2,Cancer gene transcript and protein variants:63%; Genomic variants on GRCh38 chromosomes:24%; Autoantibodies and immunoassays:8%
+174,51,15,Cancer gene transcript and protein variants,0.706,2,Cancer gene transcript and protein variants:71%; Genomic variants on GRCh38 chromosomes:25%; Cancer gene duplication variants:4%
+423,51,142,Visual functioning questionnaire (NEI-VFQ-25),0.824,1,Visual functioning questionnaire (NEI-VFQ-25):82%; Gastrointestinal and hepatobiliary surgical procedures:18%; Radiotherapy and imaging geometry attributes:0%
+127,50,15,Cancer gene transcript and protein variants,0.66,2,Cancer gene transcript and protein variants:66%; Genomic variants on GRCh38 chromosomes:22%; Skin and soft tissue tumours:6%
+115,50,22,Orthopaedic and lower limb surgical procedures,1.0,1,Orthopaedic and lower limb surgical procedures:100%; Radiotherapy and imaging geometry attributes:0%; Place names (localities):0%
+158,50,15,Cancer gene transcript and protein variants,0.78,2,Cancer gene transcript and protein variants:78%; Genomic variants on GRCh38 chromosomes:12%; Cancer gene duplication variants:8%

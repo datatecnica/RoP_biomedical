@@ -1,0 +1,40 @@
+# GPU UMAP for issue #2 (scripts/topic_bnp.py umap-gpu) on NYU HSRN, namespace data-gatherer.
+# rop-pvc is ReadWriteOnce: delete rop-bnp (deploy/k8s/bnp.sh delete) before applying this,
+# because the two pods would land on different nodes. cuML is installed in /work/venv_cuml.
+#
+#   kubectl --context hsrn -n data-gatherer apply -f deploy/k8s/umap_gpu.yaml
+#   kubectl --context hsrn -n data-gatherer delete pod rop-umap-gpu
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rop-umap-gpu
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 43200
+  securityContext:  # cluster policy: GPU pods must not run as root
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: nvidia.com/gpu.product
+                operator: In
+                values: [NVIDIA-A100-80GB-PCIe]
+  containers:
+    - name: c
+      image: python:3.12-slim
+      command: ["sleep", "43200"]
+      env:
+        - {name: HOME, value: /work/venv_cuml_home}
+        - {name: PYTHONUNBUFFERED, value: "1"}
+      resources:
+        requests: {cpu: "16", memory: 96Gi, nvidia.com/gpu: 1}
+        limits: {cpu: "16", memory: 120Gi, nvidia.com/gpu: 1}
+      volumeMounts:
+        - {name: work, mountPath: /work}
+  volumes:
+    - name: work
+      persistentVolumeClaim: {claimName: rop-pvc}

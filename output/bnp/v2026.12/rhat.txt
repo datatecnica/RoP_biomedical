@@ -1,0 +1,10 @@
+Split R-hat (rank-normalised, max of bulk and folded; Vehtari et al. 2021), prior scale 0.1, 3 chains
+Iteration 3000 dropped: every chain's log posterior jumps ~+10k on its last iteration.
+iters 1001-2999 loglik   R-hat 2.42  chain means: 412136, 424730, 412181
+iters 1001-2999 clusters R-hat 1.90  chain means: 775.373, 781.86, 787.007
+iters 1501-2999 loglik   R-hat 2.05  chain means: 413048, 424820, 413219
+iters 1501-2999 clusters R-hat 2.01  chain means: 817.336, 795.614, 808.278
+iters 2001-2999 loglik   R-hat 2.33  chain means: 413332, 424857, 414028
+iters 2001-2999 clusters R-hat 2.25  chain means: 826.112, 803.724, 816.738
+iters 2501-2999 loglik   R-hat 2.22  chain means: 413550, 424889, 414126
+iters 2501-2999 clusters R-hat 2.33  chain means: 827.655, 813.974, 821.106
