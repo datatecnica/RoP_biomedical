@@ -18,6 +18,11 @@ Steps (the fit itself is scripts/dpmm_subclusters.jl, run as a separate process)
     assign    Every unique vector, and so every active element, to the cluster with
               the highest posterior: weight × Gaussian density, with each cluster's
               mean and covariance from its fitted members under the fit's prior.
+    vi        For comparison: the truncated variational DP mixture (as figure_topics.py's
+              umap10d-dpmm) on the same fit set, then every unique vector.
+    ivf-cells For comparison: each unique vector's cell in the release's FAISS IVF index.
+    compare   Pairwise AMI, ARI and nesting over active elements for several partitions
+              and the elements' source.
     evaluate  Compare a fit's labels with ground truth or with another
               partition of the same rows (AMI/ARI, nesting, cluster counts).
 
@@ -28,6 +33,9 @@ Steps (the fit itself is scripts/dpmm_subclusters.jl, run as a separate process)
     python scripts/topic_bnp.py umap-gpu --data /work/data/biolord-clean/embeddings.npy --prep-dir /work/bnp/full --out /work/bnp/full_gpu
     python scripts/topic_bnp.py fit-input --sel /work/bnp/v2026.12
     python scripts/topic_bnp.py assign --sel /work/bnp/v2026.12 --fit /work/bnp/v2026.12/fit_ps0.1_s1
+    python scripts/topic_bnp.py vi --sel /work/bnp/v2026.12 --out /work/bnp/v2026.12/vi_k300_s0
+    python scripts/topic_bnp.py ivf-cells --sel /work/bnp/v2026.12 --index <release>.faiss --out /work/bnp/v2026.12/ivf
+    python scripts/topic_bnp.py compare --sel /work/bnp/v2026.12 --out compare.csv dpmm=/work/bnp/v2026.12/i3000_ps0.1_s2 vi=...
     python scripts/topic_bnp.py evaluate --labels A.npy --other B.npy
 """
 from __future__ import annotations
@@ -290,6 +298,89 @@ def cmd_assign(a: argparse.Namespace) -> None:
     print(json.dumps(res), flush=True)
 
 
+def _write_partition(d: Path, f: Path, best: np.ndarray, info: dict) -> None:
+    """labels_unique.npy, labels_rows.npy (-1 for deprecated rows) and run.json, as assign writes."""
+    inv = np.load(d / "inverse.npy")
+    rows = np.where(inv >= 0, best[np.clip(inv, 0, None)], -1).astype("int32")
+    f.mkdir(parents=True, exist_ok=True)
+    np.save(f / "labels_unique.npy", best.astype("int32"))
+    np.save(f / "labels_rows.npy", rows)
+    info = {**info, "clusters": int(len(np.unique(best))), "elements": int((rows >= 0).sum())}
+    (f / "run.json").write_text(json.dumps(info, indent=1))
+    print(json.dumps(info), flush=True)
+
+
+def cmd_vi(a: argparse.Namespace) -> None:
+    from sklearn.mixture import BayesianGaussianMixture
+
+    d = Path(a.sel)
+    U = np.load(d / "umap10d.npy").astype("float64")
+    X = U[np.load(d / "fit.npy")]
+    t = time.time()
+    # As figure_topics.py's umap10d-dpmm: truncated DP, full covariances, k-means init.
+    m = BayesianGaussianMixture(n_components=a.k, covariance_type="full",
+                                weight_concentration_prior_type="dirichlet_process",
+                                weight_concentration_prior=a.alpha, init_params="kmeans",
+                                max_iter=a.max_iter, tol=1e-3, random_state=a.seed).fit(X)
+    best = np.concatenate([m.predict(U[s:s + 200_000]) for s in range(0, len(U), 200_000)])
+    _write_partition(d, Path(a.out), best, {
+        "method": "variational DP (sklearn BayesianGaussianMixture)", "truncation": a.k,
+        "alpha": a.alpha, "seed": a.seed, "max_iter": a.max_iter, "converged": bool(m.converged_),
+        "n_iter": int(m.n_iter_), "fit_vectors": int(len(X)), "seconds": round(time.time() - t, 1)})
+
+
+def cmd_ivf_cells(a: argparse.Namespace) -> None:
+    import faiss
+
+    d = Path(a.sel)
+    sel = json.loads((d / "select.json").read_text())
+    loaded = faiss.read_index(a.index)  # keep a reference: the IVF part points into it
+    index = faiss.extract_index_ivf(loaded)
+    E = np.load(Path(sel["bundle"]) / "embeddings.npy", mmap_mode="r")
+    u = np.load(d / "unique_rows.npy")
+    best = np.empty(len(u), dtype="int64")
+    for s in range(0, len(u), 100_000):
+        _, c = index.quantizer.search(np.ascontiguousarray(E[u[s:s + 100_000]], dtype="float32"), 1)
+        best[s:s + 100_000] = c[:, 0]
+    _write_partition(d, Path(a.out), best, {"method": "FAISS IVF cell of the released index",
+                                            "index": a.index, "nlist": int(index.nlist)})
+
+
+def cmd_compare(a: argparse.Namespace) -> None:
+    """Pairwise AMI, ARI and nesting over active elements, for partitions given as name=folder
+    (each with labels_rows.npy), plus the element's source (authority, OMOP domain)."""
+    import duckdb
+    import pandas as pd
+    from sklearn.metrics import adjusted_mutual_info_score, adjusted_rand_score
+
+    d = Path(a.sel)
+    sel = json.loads((d / "select.json").read_text())
+    src = duckdb.sql(f"""SELECT CASE WHEN source_authority = 'OMOP'
+             THEN 'OMOP:' || coalesce(metadata_variants[1].omop_domain_id, '') ELSE source_authority END AS s
+           FROM read_parquet('{sel["bundle"]}/elements.parquet', file_row_number=true)
+           ORDER BY file_row_number""").df().s.to_numpy()
+    parts = {"source": pd.factorize(src)[0]}
+    for kv in a.parts:
+        name, folder = kv.split("=", 1)
+        parts[name] = np.load(Path(folder) / "labels_rows.npy")
+    active = np.load(d / "inverse.npy") >= 0
+    parts = {k: v[active] for k, v in parts.items()}
+
+    def nest(p, q):  # share of elements in their p-cluster's majority q-cluster
+        return float(pd.crosstab(p, q).max(axis=1).sum() / len(p))
+
+    out, names = [], list(parts)
+    for i, x in enumerate(names):
+        for y in names[i + 1:]:
+            r = {"a": x, "b": y, "clusters_a": len(np.unique(parts[x])), "clusters_b": len(np.unique(parts[y])),
+                 "ami": adjusted_mutual_info_score(parts[x], parts[y]),
+                 "ari": adjusted_rand_score(parts[x], parts[y]),
+                 "a_within_b": nest(parts[x], parts[y]), "b_within_a": nest(parts[y], parts[x])}
+            print(json.dumps({k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()}), flush=True)
+            out.append(r)
+    pd.DataFrame(out).round(4).to_csv(a.out, index=False)
+
+
 def cmd_evaluate(a: argparse.Namespace) -> None:
     from sklearn.metrics import adjusted_mutual_info_score, adjusted_rand_score
 
@@ -351,6 +442,27 @@ def main() -> None:
     s.add_argument("--out", required=True)
     s.add_argument("--n-neighbors", type=int, default=30, help="without --prep-dir")
     s.set_defaults(func=cmd_umap_gpu)
+    s = sub.add_parser("vi", help="truncated variational DP mixture on the same fit set, then every unique vector")
+    s.add_argument("--sel", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--k", type=int, default=300, help="truncation")
+    s.add_argument("--alpha", type=float, default=1.0)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--max-iter", type=int, default=300)
+    s.set_defaults(func=cmd_vi)
+
+    s = sub.add_parser("ivf-cells", help="each unique vector's cell in the release's FAISS IVF index")
+    s.add_argument("--sel", required=True)
+    s.add_argument("--index", required=True, help="the release's .faiss file")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_ivf_cells)
+
+    s = sub.add_parser("compare", help="pairwise AMI/ARI/nesting over active elements, plus their source")
+    s.add_argument("--sel", required=True)
+    s.add_argument("--out", required=True, help="CSV")
+    s.add_argument("parts", nargs="+", help="name=folder with labels_rows.npy")
+    s.set_defaults(func=cmd_compare)
+
     s = sub.add_parser("evaluate")
     s.add_argument("--labels", required=True)
     s.add_argument("--other", required=True, help="ground truth or another partition, same row order")
