@@ -23,6 +23,8 @@ Steps (the fit itself is scripts/dpmm_subclusters.jl, run as a separate process)
     ivf-cells For comparison: each unique vector's cell in the release's FAISS IVF index.
     compare   Pairwise AMI, ARI and nesting over active elements for several partitions
               and the elements' source.
+    stability Per cluster of one partition: its best Jaccard match in each other partition
+              (other chains or seeds) and the share of it that all of them keep together.
     summary   What one fit's clusters hold (sources, OMOP share, sample names).
     naming-input  A fit in figure_topics.py's `cluster` layout, so its `phrases` step and
               the naming that reads phrases.csv run unchanged.
@@ -39,6 +41,7 @@ Steps (the fit itself is scripts/dpmm_subclusters.jl, run as a separate process)
     python scripts/topic_bnp.py vi --sel /work/bnp/v2026.12 --out /work/bnp/v2026.12/vi_k300_s0
     python scripts/topic_bnp.py ivf-cells --sel /work/bnp/v2026.12 --index <release>.faiss --out /work/bnp/v2026.12/ivf
     python scripts/topic_bnp.py compare --sel /work/bnp/v2026.12 --out compare.csv dpmm=/work/bnp/v2026.12/i3000_ps0.1_s2 vi=...
+    python scripts/topic_bnp.py stability --sel /work/bnp/v2026.12 --out stability_dpmm.csv s2=/work/bnp/v2026.12/i3000_ps0.1_s2 s1=... s3=...
     python scripts/topic_bnp.py evaluate --labels A.npy --other B.npy
 """
 from __future__ import annotations
@@ -384,6 +387,42 @@ def cmd_compare(a: argparse.Namespace) -> None:
     pd.DataFrame(out).round(4).to_csv(a.out, index=False)
 
 
+def cmd_stability(a: argparse.Namespace) -> None:
+    """For each cluster of the first partition (the reference), over active elements: its best
+    Jaccard match in each other partition, the lowest of those, and its core, the share of it
+    in the largest group that every other partition also keeps in one cluster."""
+    import pandas as pd
+
+    active = np.load(Path(a.sel) / "inverse.npy") >= 0
+    names, labs = [], []
+    for kv in a.parts:
+        name, folder = kv.split("=", 1)
+        names.append(name); labs.append(np.load(Path(folder) / "labels_rows.npy")[active].astype("int64"))
+    if len(labs) < 2:
+        raise SystemExit("need a reference and at least one other partition")
+    ref = labs[0]
+    n = pd.Series(ref).value_counts().rename("n")
+    out = pd.DataFrame(n)
+    for name, o in zip(names[1:], labs[1:]):
+        inter = pd.DataFrame({"r": ref, "o": o}).value_counts().rename("i").reset_index()
+        inter["nr"] = inter.r.map(n); inter["no"] = inter.o.map(pd.Series(o).value_counts())
+        inter["j"] = inter.i / (inter.nr + inter.no - inter.i)
+        out[f"jaccard_{name}"] = inter.groupby("r").j.max()
+    jcols = [c for c in out if c.startswith("jaccard_")]
+    out["min_jaccard"] = out[jcols].min(axis=1)
+    _, key = np.unique(np.stack(labs[1:], axis=1), axis=0, return_inverse=True)
+    core = pd.DataFrame({"r": ref, "k": key.ravel()}).value_counts().groupby("r").max()
+    out["core"] = core / out.n
+    out = out.rename_axis("label").reset_index().sort_values("n", ascending=False).round(4)
+    out.to_csv(a.out, index=False)
+    tot = out.n.sum()
+    for t in (0.8, 0.5):
+        m = out.min_jaccard >= t
+        print(f"{names[0]}: {int(m.sum())} of {len(out)} clusters with min Jaccard >= {t} "
+              f"({out.n[m].sum() / tot:.1%} of elements)")
+    print(f"{names[0]}: elements in their cluster's core {(out.core * out.n).sum() / tot:.1%}", flush=True)
+
+
 def cmd_summary(a: argparse.Namespace) -> None:
     """What a fit's clusters hold: sources, OMOP share, the largest and the most mixed
     clusters with sample element names. Written to <fit>/cluster_summary.txt, which
@@ -560,6 +599,12 @@ def main() -> None:
     s.add_argument("--out", required=True, help="CSV")
     s.add_argument("parts", nargs="+", help="name=folder with labels_rows.npy")
     s.set_defaults(func=cmd_compare)
+
+    s = sub.add_parser("stability", help="per cluster of the first partition: best Jaccard match in the others, core share")
+    s.add_argument("--sel", required=True)
+    s.add_argument("--out", required=True, help="CSV")
+    s.add_argument("parts", nargs="+", help="name=folder with labels_rows.npy; the first is the reference")
+    s.set_defaults(func=cmd_stability)
 
     s = sub.add_parser("summary", help="sources, OMOP share and sample names per cluster of one fit")
     s.add_argument("--sel", required=True)

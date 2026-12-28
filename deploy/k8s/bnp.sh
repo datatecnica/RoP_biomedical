@@ -9,6 +9,10 @@
 #   deploy/k8s/bnp.sh fit <X.npy> <out> [args]   the Julia fit, e.g. --alpha 1 --iters 300 --seed 0
 #   deploy/k8s/bnp.sh delete              delete the pod (the volume keeps everything)
 #
+#   POD=<name> runs any step on another pod (default rop-bnp); CPU and MEM size it (default 32
+#   and 120Gi; the namespace quota is 64 CPU and 200Gi). rop-pvc is ReadWriteOnce, so a second
+#   pod only starts on the first one's node: for more chains at once, make one larger pod.
+#
 # DPMMSubClusters.jl (GPL-2.0) is installed on the volume and run as a separate process; it is not
 # part of this repository. Julia is pinned to 1.6, the newest the package allows; NearestNeighbors
 # is pinned to 0.4.13 because later releases need Julia 1.7 despite declaring 1.6 support.
@@ -16,41 +20,44 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 NS=data-gatherer
 K="kubectl --context hsrn -n $NS"
+POD=${POD:-rop-bnp}
+CPU=${CPU:-32}
+MEM=${MEM:-120Gi}
 JL='export JULIA_DEPOT_PATH=/work/julia/depot HOME=/work/julia;'
 case "${1:?pod | install | push | run | fit | delete}" in
   pod)
-    $K run rop-bnp --image=python:3.12-slim --restart=Never \
+    $K run $POD --image=python:3.12-slim --restart=Never \
       --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"runAsGroup":1000},
         "containers":[{"name":"c","image":"python:3.12-slim","command":["sleep","86400"],
-        "resources":{"requests":{"cpu":"32","memory":"120Gi"},"limits":{"cpu":"32","memory":"140Gi"}},
+        "resources":{"requests":{"cpu":"'"$CPU"'","memory":"'"$MEM"'"},"limits":{"cpu":"'"$CPU"'","memory":"'"$MEM"'"}},
         "volumeMounts":[{"name":"work","mountPath":"/work"}]}],
         "volumes":[{"name":"work","persistentVolumeClaim":{"claimName":"rop-pvc"}}]}}'
-    $K wait --for=condition=Ready pod/rop-bnp --timeout=300s
+    $K wait --for=condition=Ready pod/$POD --timeout=300s
     ;;
   install)
-    $K exec rop-bnp -- sh -c "set -e; mkdir -p /work/julia; cd /work/julia
+    $K exec $POD -- sh -c "set -e; mkdir -p /work/julia; cd /work/julia
       [ -x julia-1.6.7/bin/julia ] || { python -c 'import urllib.request as u; u.urlretrieve(\"https://julialang-s3.julialang.org/bin/linux/x64/1.6/julia-1.6.7-linux-x86_64.tar.gz\", \"julia.tgz\")'; tar xzf julia.tgz; rm julia.tgz; }
       $JL ./julia-1.6.7/bin/julia -e 'using Pkg; Pkg.add(name=\"NearestNeighbors\", version=\"0.4.13\"); Pkg.pin(\"NearestNeighbors\");
         Pkg.add(name=\"DPMMSubClusters\", version=\"0.1.13\"); Pkg.add(\"NPZ\"); using DPMMSubClusters, NPZ; println(\"ok\")'"
     ;;
   push)
-    $K exec rop-bnp -- mkdir -p /work/bnp/scripts
-    for f in scripts/topic_bnp.py scripts/dpmm_subclusters.jl; do $K cp "$f" "rop-bnp:/work/bnp/$f"; done
+    $K exec $POD -- mkdir -p /work/bnp/scripts
+    for f in scripts/topic_bnp.py scripts/dpmm_subclusters.jl; do $K cp "$f" "$POD:/work/bnp/$f"; done
     ;;
   run)
     shift
     name=$(echo "$*" | tr -c 'A-Za-z0-9' '_' | cut -c1-60)
-    $K exec rop-bnp -- sh -c "cd /work/bnp && PYTHONUNBUFFERED=1 setsid nohup $* > /work/bnp/$name.log 2>&1 < /dev/null &"
+    $K exec $POD -- sh -c "cd /work/bnp && PYTHONUNBUFFERED=1 setsid nohup $* > /work/bnp/$name.log 2>&1 < /dev/null &"
     echo "log: /work/bnp/$name.log"
     ;;
   fit)
     shift
     X=${1:?X.npy}; OUT=${2:?out dir}; shift 2
-    $K exec rop-bnp -- sh -c "$JL cd /work/bnp && nohup /work/julia/julia-1.6.7/bin/julia -p ${WORKERS:-31} \
+    $K exec $POD -- sh -c "$JL cd /work/bnp && nohup /work/julia/julia-1.6.7/bin/julia -p ${WORKERS:-31} \
       scripts/dpmm_subclusters.jl --data $X --out $OUT $* > $OUT.log 2>&1 &"
     echo "log: $OUT.log"
     ;;
   delete)
-    $K delete pod rop-bnp --wait=false
+    $K delete pod $POD --wait=false
     ;;
 esac
