@@ -23,6 +23,7 @@ Steps (the fit itself is scripts/dpmm_subclusters.jl, run as a separate process)
     ivf-cells For comparison: each unique vector's cell in the release's FAISS IVF index.
     compare   Pairwise AMI, ARI and nesting over active elements for several partitions
               and the elements' source.
+    summary   What one fit's clusters hold (sources, OMOP share, sample names).
     evaluate  Compare a fit's labels with ground truth or with another
               partition of the same rows (AMI/ARI, nesting, cluster counts).
 
@@ -381,6 +382,61 @@ def cmd_compare(a: argparse.Namespace) -> None:
     pd.DataFrame(out).round(4).to_csv(a.out, index=False)
 
 
+def cmd_summary(a: argparse.Namespace) -> None:
+    """What a fit's clusters hold: sources, OMOP share, the largest and the most mixed
+    clusters with sample element names. Written to <fit>/cluster_summary.txt, which
+    stays out of git (it quotes OMOP concept names)."""
+    import contextlib
+    import io
+
+    import duckdb
+    import pandas as pd
+
+    sel, fit = Path(a.sel), Path(a.fit)
+    b = json.loads((sel / "select.json").read_text())["bundle"]
+    lab = np.load(fit / "labels_rows.npy")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        df = duckdb.sql(f"""SELECT file_row_number AS r, source_authority AS auth, item,
+            coalesce(metadata_variants[1].omop_domain_id, '') AS dom
+            FROM read_parquet('{b}/elements.parquet', file_row_number=true) ORDER BY r""").df()
+        if len(df) != len(lab):
+            raise SystemExit(f"{len(lab)} labels for {len(df)} release rows")
+        df["k"] = lab; df = df[df.k >= 0]
+        df["src"] = np.where(df.auth == "OMOP", "OMOP:" + df.dom, df.auth)
+        print("elements", len(df), "clusters", df.k.nunique())
+        print("\n# authority totals"); print(df.auth.value_counts().to_string())
+        g = df.groupby("k")
+        size = g.size(); omop = g.apply(lambda x: (x.auth == "OMOP").mean())
+        nonomop_auths = g.apply(lambda x: x.loc[x.auth != "OMOP", "auth"].nunique())
+        print("\n# cluster size quantiles"); print(size.describe(percentiles=[.1,.5,.9,.99]).round(0).to_string())
+        print("\n# clusters by OMOP share")
+        bins = pd.cut(omop, [-.001, 0, .5, .9, .999, 1], labels=["no OMOP","<=50%","50-90%","90-99.9%","all OMOP"])
+        print(pd.DataFrame({"clusters": bins.value_counts(), "elements": size.groupby(bins).sum()}).sort_index().to_string())
+        # where do non-OMOP authorities land
+        print("\n# per non-OMOP authority: share of its elements in clusters that also hold OMOP / other authorities")
+        d = df.merge(pd.DataFrame({"omop_share": omop, "n_auth": nonomop_auths}), left_on="k", right_index=True)
+        for auth, x in d[d.auth != "OMOP"].groupby("auth"):
+            print(f"{auth:12s} n={len(x):7d} clusters={x.k.nunique():4d} with_OMOP={np.mean(x.omop_share>0):.2f} with_other_nonOMOP={np.mean(x.n_auth>1):.2f}")
+        # dominant source per cluster
+        top = g.src.agg(lambda s: s.value_counts().index[0]); purity = g.src.agg(lambda s: s.value_counts(normalize=True).iloc[0])
+        print("\n# clusters by dominant source (count, median purity)")
+        print(pd.DataFrame({"clusters": top.value_counts(), "median_purity": purity.groupby(top).median().round(2)}).head(20).to_string())
+        print("\n# 25 largest clusters")
+        for k in size.sort_values(ascending=False).index[:25]:
+            x = df[df.k == k]; vc = x.src.value_counts(normalize=True).head(3)
+            ex = x.item.drop_duplicates().sample(min(5, x.item.nunique()), random_state=0).str.slice(0, 40).tolist()
+            print(f"k={k} n={len(x)} | " + ", ".join(f"{s} {v:.0%}" for s, v in vc.items()) + " | " + " ; ".join(ex))
+        print("\n# 15 most mixed clusters (>=200 elements, OMOP 20-80%, >=2 non-OMOP authorities)")
+        m = size[(size >= 200) & omop.between(.2, .8) & (nonomop_auths >= 2)].sort_values(ascending=False).index[:15]
+        for k in m:
+            x = df[df.k == k]; vc = x.src.value_counts(normalize=True).head(4)
+            ex = x.groupby("auth").item.first().str.slice(0, 35).to_dict()
+            print(f"k={k} n={len(x)} | " + ", ".join(f"{s} {v:.0%}" for s, v in vc.items()) + " | " + " ; ".join(f"{au}: {i}" for au, i in ex.items()))
+    (fit / "cluster_summary.txt").write_text(buf.getvalue())
+    print(buf.getvalue(), end="")
+
+
 def cmd_evaluate(a: argparse.Namespace) -> None:
     from sklearn.metrics import adjusted_mutual_info_score, adjusted_rand_score
 
@@ -462,6 +518,11 @@ def main() -> None:
     s.add_argument("--out", required=True, help="CSV")
     s.add_argument("parts", nargs="+", help="name=folder with labels_rows.npy")
     s.set_defaults(func=cmd_compare)
+
+    s = sub.add_parser("summary", help="sources, OMOP share and sample names per cluster of one fit")
+    s.add_argument("--sel", required=True)
+    s.add_argument("--fit", required=True, help="folder with labels_rows.npy")
+    s.set_defaults(func=cmd_summary)
 
     s = sub.add_parser("evaluate")
     s.add_argument("--labels", required=True)

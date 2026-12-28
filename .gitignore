@@ -105,3 +105,6 @@ data/raw/
 
 # Run-specific search-text ablation outputs (numbers are in docs/releases_reports/)
 output/search_text_ablation/v2026.12-*/
+
+# DP-mixture runs: summaries are tracked; samples of element names stay local (Athena content)
+output/bnp/*/*/cluster_summary.txt

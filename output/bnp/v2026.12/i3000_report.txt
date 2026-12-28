@@ -1,0 +1,81 @@
+== ps0.1_s1
+{"data": "/work/bnp/v2026.12/fit_umap10d.npy", "n": 225746, "d": 10, "alpha": 1.0,"prior_scale": 0.1, "kappa": 1.0, "nu": 13.0, "iters": 3000,"burnout": 20, "seed": 1, "workers": 7,"clusters": 826, "seconds": 13668.8,"package": "DPMMSubClusters.jl 0.1.13", "julia": "1.6.7"}
+Iteration: 250 || Clusters count: 190 || Log posterior: 199594.28202090025
+Iteration: 500 || Clusters count: 313 || Log posterior: 339239.5730913601
+Iteration: 750 || Clusters count: 391 || Log posterior: 379269.0422759841
+Iteration: 1000 || Clusters count: 489 || Log posterior: 399036.77407671
+Iteration: 1250 || Clusters count: 660 || Log posterior: 411174.0199899821
+Iteration: 1500 || Clusters count: 771 || Log posterior: 412275.9605075699
+Iteration: 1750 || Clusters count: 802 || Log posterior: 412851.46169874666
+Iteration: 2000 || Clusters count: 816 || Log posterior: 412641.5991448441
+Iteration: 2250 || Clusters count: 820 || Log posterior: 413498.4708389932
+Iteration: 2500 || Clusters count: 834 || Log posterior: 413482.3786945531
+Iteration: 2750 || Clusters count: 826 || Log posterior: 413716.93473360286
+Iteration: 3000 || Clusters count: 826 || Log posterior: 423742.27901937615
+{ "clusters": 826, "fit_vectors_keeping_their_cluster": 0.9764, "elements": 1371406, "largest_cluster": 66881, "clusters_without_elements": 0}
+== ps0.1_s2
+{"data": "/work/bnp/v2026.12/fit_umap10d.npy", "n": 225746, "d": 10, "alpha": 1.0,"prior_scale": 0.1, "kappa": 1.0, "nu": 13.0, "iters": 3000,"burnout": 20, "seed": 2, "workers": 7,"clusters": 821, "seconds": 14656.7,"package": "DPMMSubClusters.jl 0.1.13", "julia": "1.6.7"}
+Iteration: 250 || Clusters count: 171 || Log posterior: 149469.09899037203
+Iteration: 500 || Clusters count: 375 || Log posterior: 367676.8914651914
+Iteration: 750 || Clusters count: 545 || Log posterior: 412338.81802547496
+Iteration: 1000 || Clusters count: 680 || Log posterior: 423314.7213679542
+Iteration: 1250 || Clusters count: 751 || Log posterior: 424713.73353407206
+Iteration: 1500 || Clusters count: 766 || Log posterior: 424682.27900934016
+Iteration: 1750 || Clusters count: 780 || Log posterior: 424817.71990755823
+Iteration: 2000 || Clusters count: 787 || Log posterior: 424537.8642147953
+Iteration: 2250 || Clusters count: 793 || Log posterior: 424860.41230956215
+Iteration: 2500 || Clusters count: 802 || Log posterior: 424753.77042997413
+Iteration: 2750 || Clusters count: 813 || Log posterior: 425039.35206043924
+Iteration: 3000 || Clusters count: 821 || Log posterior: 434567.2651803923
+{ "clusters": 821, "fit_vectors_keeping_their_cluster": 0.9768, "elements": 1371406, "largest_cluster": 67364, "clusters_without_elements": 0}
+== ps0.1_s3
+{"data": "/work/bnp/v2026.12/fit_umap10d.npy", "n": 225746, "d": 10, "alpha": 1.0,"prior_scale": 0.1, "kappa": 1.0, "nu": 13.0, "iters": 3000,"burnout": 20, "seed": 3, "workers": 7,"clusters": 816, "seconds": 14058.3,"package": "DPMMSubClusters.jl 0.1.13", "julia": "1.6.7"}
+Iteration: 250 || Clusters count: 177 || Log posterior: 197252.99102547887
+Iteration: 500 || Clusters count: 337 || Log posterior: 317369.513966301
+Iteration: 750 || Clusters count: 416 || Log posterior: 361996.78729731543
+Iteration: 1000 || Clusters count: 635 || Log posterior: 402832.9037359898
+Iteration: 1250 || Clusters count: 722 || Log posterior: 410519.0146569457
+Iteration: 1500 || Clusters count: 775 || Log posterior: 410660.80339433416
+Iteration: 1750 || Clusters count: 793 || Log posterior: 411357.55387354497
+Iteration: 2000 || Clusters count: 804 || Log posterior: 413807.3439695613
+Iteration: 2250 || Clusters count: 811 || Log posterior: 414070.4548495519
+Iteration: 2500 || Clusters count: 815 || Log posterior: 414101.00323376566
+Iteration: 2750 || Clusters count: 823 || Log posterior: 414091.21955378575
+Iteration: 3000 || Clusters count: 816 || Log posterior: 425926.91234000854
+{ "clusters": 816, "fit_vectors_keeping_their_cluster": 0.9753, "elements": 1371406, "largest_cluster": 65527, "clusters_without_elements": 0}
+== ps0.01_s1
+{"data": "/work/bnp/v2026.12/fit_umap10d.npy", "n": 225746, "d": 10, "alpha": 1.0,"prior_scale": 0.01, "kappa": 1.0, "nu": 13.0, "iters": 3000,"burnout": 20, "seed": 1, "workers": 7,"clusters": 1098, "seconds": 19130.8,"package": "DPMMSubClusters.jl 0.1.13", "julia": "1.6.7"}
+Iteration: 250 || Clusters count: 386 || Log posterior: 1.0830705850633604e6
+Iteration: 500 || Clusters count: 697 || Log posterior: 1.3498059210268415e6
+Iteration: 750 || Clusters count: 809 || Log posterior: 1.4056779504901129e6
+Iteration: 1000 || Clusters count: 887 || Log posterior: 1.432032692370308e6
+Iteration: 1250 || Clusters count: 915 || Log posterior: 1.4436426900779752e6
+Iteration: 1500 || Clusters count: 992 || Log posterior: 1.4591419380704123e6
+Iteration: 1750 || Clusters count: 1027 || Log posterior: 1.4662108572072235e6
+Iteration: 2000 || Clusters count: 1078 || Log posterior: 1.4744459023367995e6
+Iteration: 2250 || Clusters count: 1092 || Log posterior: 1.4793953728797305e6
+Iteration: 2500 || Clusters count: 1093 || Log posterior: 1.479636375607121e6
+Iteration: 2750 || Clusters count: 1093 || Log posterior: 1.479848595414415e6
+Iteration: 3000 || Clusters count: 1098 || Log posterior: 1.4895125673198598e6
+{ "clusters": 1098, "fit_vectors_keeping_their_cluster": 0.9811, "elements": 1371406, "largest_cluster": 25129, "clusters_without_elements": 0}
+== ps0.1_s1 vs ps0.1_s2
+{"n":1214091,"clusters":826,"other_clusters":821,"ami":0.879410526312504,"ari":0.6885345661524794,"labels_within_other":0.7465610073709467,"other_within_labels":0.7470387310341646}
+== ps0.1_s1 vs ps0.1_s3
+{"n":1214091,"clusters":826,"other_clusters":816,"ami":0.8769294390569647,"ari":0.7036306891504645,"labels_within_other":0.7387238683097066,"other_within_labels":0.7514807374406037}
+== ps0.1_s2 vs ps0.1_s3
+{"n":1214091,"clusters":821,"other_clusters":816,"ami":0.8867325465699398,"ari":0.7532162786791902,"labels_within_other":0.7777069428897834,"other_within_labels":0.7688978832723412}
+== ps0.1_s1 vs ps0.01_s1
+{"n":1214091,"clusters":826,"other_clusters":1098,"ami":0.8425912938029305,"ari":0.43288637493689475,"labels_within_other":0.5432986489480607,"other_within_labels":0.8386422434562154}
+== ps0.1_s2 vs ps0.01_s1
+{"n":1214091,"clusters":821,"other_clusters":1098,"ami":0.8411167107827133,"ari":0.41296488959799305,"labels_within_other":0.5363518879556805,"other_within_labels":0.8327110570789175}
+== ps0.1_s3 vs ps0.01_s1
+{"n":1214091,"clusters":816,"other_clusters":1098,"ami":0.8375752248564698,"ari":0.4197290495475438,"labels_within_other":0.5253971901611988,"other_within_labels":0.8210949591093254}
+== i1000 vs i3000 ps0.1_s1
+{"n":1214091,"clusters":340,"other_clusters":826,"ami":0.9492821108227701,"ari":0.8575953904043447,"labels_within_other":0.9158366218018253,"other_within_labels":0.9731922895400756}
+== i1000 vs i3000 ps0.1_s2
+{"n":1214091,"clusters":629,"other_clusters":821,"ami":0.9698561711417201,"ari":0.953088411419884,"labels_within_other":0.9443048338221764,"other_within_labels":0.9559925903412512}
+== i1000 vs i3000 ps0.1_s3
+{"n":1214091,"clusters":687,"other_clusters":816,"ami":0.9460558603598992,"ari":0.8116696030950008,"labels_within_other":0.8874672491600712,"other_within_labels":0.9011548557727551}
+== i1000 vs i3000 ps0.01_s1
+{"n":1214091,"clusters":683,"other_clusters":1098,"ami":0.9244934846429462,"ari":0.5366777298491067,"labels_within_other":0.8741502902171254,"other_within_labels":0.9433444445268105}
+DONE
