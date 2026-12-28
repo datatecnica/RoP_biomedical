@@ -1,0 +1,5 @@
+{"data": "/work/bnp/v2026.12/fit_umap10d.npy", "n": 225746, "d": 10, "alpha": 1.0,
+"prior_scale": 0.1, "kappa": 1.0, "nu": 13.0, "iters": 3000,
+"burnout": 20, "seed": 5, "workers": 7,
+"clusters": 826, "seconds": 15436.8,
+"package": "DPMMSubClusters.jl 0.1.13", "julia": "1.6.7"}

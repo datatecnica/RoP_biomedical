@@ -1,10 +1,35 @@
-Split R-hat (rank-normalised, max of bulk and folded; Vehtari et al. 2021), prior scale 0.1, 3 chains
-Iteration 3000 dropped: every chain's log posterior jumps ~+10k on its last iteration.
-iters 1001-2999 loglik   R-hat 2.42  chain means: 412136, 424730, 412181
-iters 1001-2999 clusters R-hat 1.90  chain means: 775.373, 781.86, 787.007
-iters 1501-2999 loglik   R-hat 2.05  chain means: 413048, 424820, 413219
-iters 1501-2999 clusters R-hat 2.01  chain means: 817.336, 795.614, 808.278
-iters 2001-2999 loglik   R-hat 2.33  chain means: 413332, 424857, 414028
-iters 2001-2999 clusters R-hat 2.25  chain means: 826.112, 803.724, 816.738
-iters 2501-2999 loglik   R-hat 2.22  chain means: 413550, 424889, 414126
-iters 2501-2999 clusters R-hat 2.33  chain means: 827.655, 813.974, 821.106
+Split R-hat (rank-normalised, max of bulk and folded; Vehtari et al. 2021) on each chain's history.csv.
+Last iteration dropped: every chain's log posterior jumps on it.
+
+prior scale 0.1, 7 chains: i3000_ps0.1_s1, i3000_ps0.1_s2, i3000_ps0.1_s3, i3000_ps0.1_s4, i3000_ps0.1_s5, i3000_ps0.1_s6, i3000_ps0.1_s7
+iters 1001-2999 loglik   R-hat 4.10  chain means: 412136, 424730, 412181, 423010, 392683, 414888, 420228
+iters 1001-2999 clusters R-hat 1.90  chain means: 775.4, 781.9, 787.0, 806.2, 768.6, 818.2, 787.1
+iters 1501-2999 loglik   R-hat 4.13  chain means: 413048, 424820, 413219, 423102, 394209, 415502, 420364
+iters 1501-2999 clusters R-hat 2.23  chain means: 817.3, 795.6, 808.3, 821.3, 810.8, 830.5, 805.6
+iters 2001-2999 loglik   R-hat 3.90  chain means: 413332, 424857, 414028, 423140, 394409, 415580, 420390
+iters 2001-2999 clusters R-hat 2.37  chain means: 826.1, 803.7, 816.7, 826.7, 819.0, 833.3, 816.1
+iters 2501-2999 loglik   R-hat 3.60  chain means: 413550, 424889, 414126, 423270, 394554, 415626, 420434
+iters 2501-2999 clusters R-hat 2.51  chain means: 827.7, 814.0, 821.1, 829.2, 821.8, 838.5, 821.3
+active clusters at iteration 3000: [826, 821, 816, 829, 826, 845, 824]
+
+prior scale 0.3, 2 chains: i3000_ps0.3_s1, i3000_ps0.3_s2
+iters 1001-2999 loglik   R-hat 1.63  chain means: -85599, -85839
+iters 1001-2999 clusters R-hat 1.35  chain means: 435.8, 439.4
+iters 1501-2999 loglik   R-hat 1.26  chain means: -85474, -85646
+iters 1501-2999 clusters R-hat 1.50  chain means: 435.4, 439.7
+iters 2001-2999 loglik   R-hat 1.03  chain means: -85414, -85409
+iters 2001-2999 clusters R-hat 1.79  chain means: 434.1, 441.3
+iters 2501-2999 loglik   R-hat 1.02  chain means: -85338, -85331
+iters 2501-2999 clusters R-hat 1.89  chain means: 432.3, 440.9
+active clusters at iteration 3000: [429, 434]
+
+prior scale 1, 2 chains: i3000_ps1_s1, i3000_ps1_s2
+iters 1001-2999 loglik   R-hat 2.32  chain means: -643569, -648462
+iters 1001-2999 clusters R-hat 3.13  chain means: 217.8, 205.7
+iters 1501-2999 loglik   R-hat 2.06  chain means: -643439, -648278
+iters 1501-2999 clusters R-hat 2.51  chain means: 217.5, 206.7
+iters 2001-2999 loglik   R-hat 1.84  chain means: -643349, -648231
+iters 2001-2999 clusters R-hat 3.01  chain means: 217.2, 207.6
+iters 2501-2999 loglik   R-hat 1.81  chain means: -643266, -648166
+iters 2501-2999 clusters R-hat 5.11  chain means: 217.0, 207.0
+active clusters at iteration 3000: [217, 207]
