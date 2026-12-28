@@ -108,3 +108,5 @@ output/search_text_ablation/v2026.12-*/
 
 # DP-mixture runs: summaries are tracked; samples of element names stay local (Athena content)
 output/bnp/*/*/cluster_summary.txt
+# Topic maps (scripts/topic_map.py): element names, built per release; published separately, not in git
+output/topic_map/
