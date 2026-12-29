@@ -2,7 +2,7 @@
 # Split–merge DP mixture runs (issue #2) on NYU HSRN (context hsrn, namespace data-gatherer).
 # Uses a long-lived CPU pod on the rop-pvc volume, because the steps are run and inspected one by one.
 #
-#   deploy/k8s/bnp.sh pod                 create the pod rop-bnp (32 CPU, 120 GiB, 24 h)
+#   deploy/k8s/bnp.sh pod                 create the pod rop-bnp (32 CPU, 120 GiB, SLEEP seconds, default 24 h)
 #   deploy/k8s/bnp.sh install             Julia 1.6.7 + DPMMSubClusters.jl 0.1.13 into /work/julia
 #   deploy/k8s/bnp.sh push                copy the scripts to /work/bnp/scripts
 #   deploy/k8s/bnp.sh run <cmd...>        run a command in the background on the pod, log to /work/bnp/<name>.log
@@ -24,13 +24,14 @@ POD=${POD:-rop-bnp}
 CPU=${CPU:-32}
 MEM=${MEM:-120Gi}
 NODE=${NODE:-}
+SLEEP=${SLEEP:-86400}
 SEL=""; [ -n "$NODE" ] && SEL="\"nodeSelector\":{\"kubernetes.io/hostname\":\"$NODE\"},"
 JL='export JULIA_DEPOT_PATH=/work/julia/depot HOME=/work/julia;'
 case "${1:?pod | install | push | run | fit | delete}" in
   pod)
     $K run $POD --image=python:3.12-slim --restart=Never \
       --overrides='{"spec":{'"$SEL"'"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"runAsGroup":1000},
-        "containers":[{"name":"c","image":"python:3.12-slim","command":["sleep","86400"],
+        "containers":[{"name":"c","image":"python:3.12-slim","command":["sleep","'"$SLEEP"'"],
         "resources":{"requests":{"cpu":"'"$CPU"'","memory":"'"$MEM"'"},"limits":{"cpu":"'"$CPU"'","memory":"'"$MEM"'"}},
         "volumeMounts":[{"name":"work","mountPath":"/work"}]}],
         "volumes":[{"name":"work","persistentVolumeClaim":{"claimName":"rop-pvc"}}]}}'
@@ -43,8 +44,8 @@ case "${1:?pod | install | push | run | fit | delete}" in
         Pkg.add(name=\"DPMMSubClusters\", version=\"0.1.13\"); Pkg.add(\"NPZ\"); using DPMMSubClusters, NPZ; println(\"ok\")'"
     ;;
   push)
-    $K exec $POD -- mkdir -p /work/bnp/scripts
-    for f in scripts/topic_bnp.py scripts/dpmm_subclusters.jl; do $K cp "$f" "$POD:/work/bnp/$f"; done
+    $K exec $POD -- mkdir -p /work/bnp/scripts /work/bnp/deploy/k8s
+    for f in scripts/topic_bnp.py scripts/dpmm_subclusters.jl scripts/bnp_rhat.py deploy/k8s/bnp_long.sh; do $K cp "$f" "$POD:/work/bnp/$f"; done
     ;;
   run)
     shift
