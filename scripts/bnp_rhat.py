@@ -43,7 +43,7 @@ def rhat(x):
 
 def main(folder, groups):
     print("Split R-hat (rank-normalised, max of bulk and folded; Vehtari et al. 2021) on each chain's history.csv.")
-    print("Last iteration dropped: every chain's log posterior jumps on it.")
+    print("Last iteration dropped: in fits without snapshots it ends the package's argmax phase, where the log posterior jumps.")
     for g in groups:
         scale, names = g.split("=", 1)
         names = names.split(",")

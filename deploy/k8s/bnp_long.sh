@@ -9,9 +9,9 @@
 # $D/long. Every chain saves its partition every 500 iterations; rerun this script after a pod
 # restart and each chain resumes from its last snapshot, finished chains are skipped.
 #
-#   deploy/k8s/bnp.sh run sh deploy/k8s/bnp_long.sh       (ITERS=40000 by default)
+#   deploy/k8s/bnp.sh run sh deploy/k8s/bnp_long.sh       (ITERS=30000 by default)
 D=/work/bnp/v2026.12; L=${L:-$D/long}; P=/work/venv/bin/python
-ITERS=${ITERS:-40000}; EVERY=${EVERY:-500}
+ITERS=${ITERS:-30000}; EVERY=${EVERY:-500}
 cd /work/bnp; mkdir -p $L
 export JULIA_DEPOT_PATH=/work/julia/depot HOME=/work/julia
 
